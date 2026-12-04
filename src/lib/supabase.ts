@@ -3,15 +3,16 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 let client: SupabaseClient | null = null;
 
-export const supabaseConfigured = Boolean(
-  process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
-);
+// either name works: Supabase now calls the anon key the "publishable" key
+const KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+
+export const supabaseConfigured = Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && KEY);
 
 export function sb(): SupabaseClient {
   if (!client) {
     client = createClient(
       process.env.NEXT_PUBLIC_SUPABASE_URL ?? "http://localhost:54321",
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "missing-key",
+      KEY ?? "missing-key",
       { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } },
     );
   }
