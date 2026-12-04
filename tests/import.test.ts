@@ -81,3 +81,26 @@ describe("dedupe", () => {
     expect(b.filter((x) => x.changed).map((x) => x.text)).toEqual(["slow"]);
   });
 });
+
+import { mmatOverall, nosOverall, rob2Overall, rob2SuggestD1, robinsOverall } from "../src/lib/rob-tools";
+describe("risk of bias scoring", () => {
+  it("rob2", () => {
+    expect(rob2Overall({ d1: "Low", d2: "Low", d3: "Low", d4: "Low", d5: "Low" })).toBe("Low");
+    expect(rob2Overall({ d1: "Low", d2: "Some concerns", d3: "Low", d4: "Low", d5: "Low" })).toBe("Some concerns");
+    expect(rob2Overall({ d1: "High", d2: "Low", d3: "Low", d4: "Low", d5: "Low" })).toBe("High");
+    expect(rob2Overall({ d1: "Low" })).toBe("");
+    expect(rob2SuggestD1({ "1.1": "Y", "1.2": "Y", "1.3": "N" })).toBe("Low");
+    expect(rob2SuggestD1({ "1.1": "Y", "1.2": "N", "1.3": "N" })).toBe("High");
+  });
+  it("robins", () => {
+    const j = { d1: "Moderate", d2: "Low", d3: "Low", d4: "Low", d5: "Serious", d6: "Low", d7: "Low" };
+    expect(robinsOverall(j)).toBe("Serious");
+  });
+  it("mmat", () => {
+    expect(mmatOverall("rct", { S1: "Yes", S2: "Yes", "2.1": "Yes", "2.2": "Yes", "2.3": "No", "2.4": "Can't tell", "2.5": "Yes" })).toBe("3/5 criteria met");
+  });
+  it("nos cohort", () => {
+    const a = { S1: "Somewhat representative", S2: "Drawn from the same community as the exposed cohort", S3: "Secure record (e.g. surgical records)", S4: "Yes", C1: "Yes", C2: "No", O1: "Record linkage", O2: "Yes", O3: "No statement" };
+    expect(nosOverall("cohort", a)).toBe("Good (7★)");
+  });
+});

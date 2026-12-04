@@ -18,6 +18,11 @@ export default function LoginPage() {
   useEffect(() => {
     if (user) router.replace("/reviews");
   }, [user, router]);
+  useEffect(() => {
+    const h = new URLSearchParams(window.location.hash.slice(1));
+    const err = h.get("error_description");
+    if (err) setMsg({ tone: "err", text: `${err}. Ask for a new link or sign in with your password.` });
+  }, []);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();

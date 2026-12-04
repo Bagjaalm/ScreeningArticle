@@ -19,6 +19,7 @@ export default function Home() {
   const router = useRouter();
   useEffect(() => {
     if (!loading && user) router.replace("/reviews");
+    else if (!loading && window.location.hash.includes("error_description")) router.replace("/login" + window.location.hash);
   }, [loading, user, router]);
   return (
     <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-6 py-10">

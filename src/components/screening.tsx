@@ -336,6 +336,11 @@ export function ScreeningWorkspace({ stage, pool }: { stage: Stage; pool: Articl
         {/* filters */}
         {showFilters && (
           <aside className="scroll-thin w-72 shrink-0 space-y-3 overflow-y-auto border-l border-stone-200 bg-white p-3">
+            {review.criteria && (
+              <FilterSection title="Eligibility criteria">
+                <p className="whitespace-pre-wrap text-xs text-stone-700">{review.criteria}</p>
+              </FilterSection>
+            )}
             <KeywordBox title="Keywords for include" tone="inc" words={inc} counts={kwCounts.inc} selected={incSel} setSelected={setIncSel}
               onChange={canEdit ? (w) => patchReview({ include_keywords: w }) : undefined} />
             <KeywordBox title="Keywords for exclude" tone="exc" words={exc} counts={kwCounts.exc} selected={excSel} setSelected={setExcSel}
