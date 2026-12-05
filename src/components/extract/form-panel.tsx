@@ -28,6 +28,7 @@ interface Props {
   nextColor: string;
   themes: ExTheme[];
   onSetTheme: (h: ExHighlight, themeId: string | null) => void;
+  onNewTheme: (h: ExHighlight, name: string) => void | Promise<void>;
 }
 
 export function FormPanel(props: Props) {
@@ -193,10 +194,16 @@ function FieldCard(p: Props & {
   );
 }
 
-function HighlightItem({ h, color, withNote, onJump, onNote, onDeleteHighlight, themes, onSetTheme }: Props & { h: ExHighlight; color: string; withNote: boolean }) {
+function HighlightItem({ h, color, withNote, onJump, onNote, onDeleteHighlight, themes, onSetTheme, onNewTheme }: Props & { h: ExHighlight; color: string; withNote: boolean }) {
   const [note, setNote] = useState(h.note);
   useEffect(() => setNote(h.note), [h.note]);
   const isFinding = withNote || !!h.theme_id;
+  const [newTheme, setNewTheme] = useState<string | null>(null);
+  function createTheme() {
+    const name = (newTheme ?? "").trim();
+    setNewTheme(null);
+    if (name) onNewTheme(h, name);
+  }
   return (
     <div className="rounded-lg px-2.5 py-2" style={{ background: tintOf(color) }}>
       {h.kind === "area" && h.image_path ? (
@@ -216,16 +223,33 @@ function HighlightItem({ h, color, withNote, onJump, onNote, onDeleteHighlight, 
       )}
       <div className="mt-1.5 flex items-center gap-2">
         <button onClick={() => onJump(h)} className="rounded border border-indigo-200 bg-white px-1.5 py-0.5 text-[11px] text-indigo-900">Page {h.page}</button>
-        <select
-          aria-label="Theme"
-          title={withNote ? "Theme" : "Pick a theme to add this highlight to Findings by theme"}
-          value={h.theme_id ?? ""}
-          onChange={(e) => onSetTheme(h, e.target.value || null)}
-          className="max-w-40 rounded border border-stone-300 bg-white px-1 py-0.5 text-[11px] text-stone-700"
-        >
-          <option value="">{!themes.length ? "Themes: add in Summary" : withNote ? "No theme yet" : "Add to a theme…"}</option>
-          {themes.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-        </select>
+        {newTheme !== null ? (
+          <form className="flex items-center gap-1" onSubmit={(e) => { e.preventDefault(); createTheme(); }}>
+            <input
+              autoFocus
+              aria-label="New theme name"
+              value={newTheme}
+              onChange={(e) => setNewTheme(e.target.value)}
+              onKeyDown={(e) => e.key === "Escape" && setNewTheme(null)}
+              placeholder="New theme name"
+              className="w-32 rounded border border-brand-500 bg-white px-1.5 py-0.5 text-[11px] outline-none"
+            />
+            <button type="submit" aria-label="Create theme" className="rounded p-0.5 text-brand-700 hover:bg-white/70"><Check size={12} /></button>
+            <button type="button" onClick={() => setNewTheme(null)} aria-label="Cancel" className="rounded p-0.5 text-stone-500 hover:bg-white/70"><X size={12} /></button>
+          </form>
+        ) : (
+          <select
+            aria-label="Theme"
+            title={withNote ? "Theme" : "Pick a theme to add this highlight to Findings by theme"}
+            value={h.theme_id ?? ""}
+            onChange={(e) => (e.target.value === "__new" ? setNewTheme("") : onSetTheme(h, e.target.value || null))}
+            className="max-w-40 rounded border border-stone-300 bg-white px-1 py-0.5 text-[11px] text-stone-700"
+          >
+            <option value="">{withNote ? "No theme yet" : "Add to a theme…"}</option>
+            {themes.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+            <option value="__new">+ New theme…</option>
+          </select>
+        )}
         <button onClick={() => onDeleteHighlight(h)} aria-label="Delete highlight" className="ml-auto rounded p-1 text-stone-500 hover:bg-white/70 hover:text-rose-700"><Trash2 size={12} /></button>
       </div>
     </div>

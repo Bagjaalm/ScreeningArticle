@@ -194,6 +194,16 @@ function Workspace() {
     }
   }
 
+  async function addThemeTo(h: ExHighlight, name: string) {
+    try {
+      const t = await api.createTheme({ project_id: projectId, name, color: nextColor(themes), position: themes.length });
+      setThemes((ts) => [...ts, t]);
+      await setTheme(h, t.id);
+    } catch (e) {
+      toast((e as Error).message, "error");
+    }
+  }
+
   async function setTheme(h: ExHighlight, themeId: string | null) {
     setHighlights((xs) => xs.map((x) => (x.id === h.id ? { ...x, theme_id: themeId } : x)));
     try {
@@ -499,6 +509,7 @@ function Workspace() {
                 nextColor={nextColor(fields)}
                 themes={themes}
                 onSetTheme={setTheme}
+                onNewTheme={addThemeTo}
                 onActivate={(id) => { setActive(id); setPinFor(null); }}
                 onPickTemplate={(id) => patchArticle(art.id, { template_id: id })}
                 onSaveFields={saveFields}
