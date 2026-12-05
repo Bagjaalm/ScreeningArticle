@@ -1,0 +1,419 @@
+"use client";
+import { FileUp, Minus, Pencil, Plus, Trash2 } from "lucide-react";
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AppHeader } from "@/components/app-header";
+import { RequireAuth } from "@/components/auth";
+import { FormPanel } from "@/components/extract/form-panel";
+import { PdfReader, type Mark, type PinMark, type ReaderHandle } from "@/components/extract/pdf-reader";
+import { Button, Empty, Input, Label, Modal, Spinner, Textarea, clsx, toast } from "@/components/ui";
+import * as api from "@/lib/extract/api";
+import { STATUS_LABEL, nextColor, shortCite, type ExArticle, type ExField, type ExHighlight, type ExProject, type ExStatus, type ExTemplate, type ExValue, type Pin, type Rect } from "@/lib/extract/model";
+
+const STATUS_DOT: Record<ExStatus, string> = { not_started: "bg-stone-400", in_progress: "bg-amber-500", completed: "bg-emerald-600" };
+const ZOOMS = [0.8, 1, 1.25, 1.5, 1.75, 2];
+
+function Workspace() {
+  const projectId = useParams<{ id: string }>().id;
+  const [project, setProject] = useState<ExProject | null>(null);
+  const [templates, setTemplates] = useState<ExTemplate[]>([]);
+  const [articles, setArticles] = useState<ExArticle[]>([]);
+  const [highlights, setHighlights] = useState<ExHighlight[]>([]);
+  const [values, setValues] = useState<ExValue[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [selId, setSelId] = useState<string | null>(null);
+  const [active, setActive] = useState<string | null>(null);
+  const [pinFor, setPinFor] = useState<string | null>(null);
+  const [flashId, setFlashId] = useState<string | null>(null);
+  const [zoom, setZoom] = useState(1.25);
+  const [pdf, setPdf] = useState<{ path: string; data: Uint8Array } | null>(null);
+  const [pdfError, setPdfError] = useState<string | null>(null);
+  const [uploading, setUploading] = useState<{ done: number; total: number } | null>(null);
+  const [editing, setEditing] = useState<ExArticle | null>(null);
+  const reader = useRef<ReaderHandle>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const attachInput = useRef<HTMLInputElement>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const w = await api.loadWorkspace(projectId);
+      setProject(w.project);
+      setTemplates(w.templates);
+      setArticles(w.articles);
+      setHighlights(w.highlights);
+      setValues(w.values);
+      setSelId((cur) => cur ?? w.articles[0]?.id ?? null);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }, [projectId]);
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const art = articles.find((a) => a.id === selId) ?? null;
+  const template = art ? templates.find((t) => t.id === art.template_id) ?? templates[0] ?? null : null;
+  const fields = useMemo(() => template?.fields ?? [], [template]);
+  const fieldById = useMemo(() => new Map(fields.map((f) => [f.id, f])), [fields]);
+  const artHls = useMemo(() => highlights.filter((h) => h.article_id === selId), [highlights, selId]);
+  const artVals = useMemo(() => values.filter((v) => v.article_id === selId), [values, selId]);
+  const activeField = (active && fieldById.get(active)) || fields[0] || null;
+
+  // load the selected article's PDF
+  useEffect(() => {
+    if (!art?.pdf_path) {
+      setPdf(null);
+      return;
+    }
+    if (pdf?.path === art.pdf_path) return;
+    let live = true;
+    setPdf(null);
+    setPdfError(null);
+    api.pdfData(art.pdf_path).then((data) => live && setPdf({ path: art.pdf_path!, data })).catch((e) => live && setPdfError(e.message));
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [art?.pdf_path]);
+
+  useEffect(() => {
+    if (!flashId) return;
+    const t = setTimeout(() => setFlashId(null), 2200);
+    return () => clearTimeout(t);
+  }, [flashId]);
+
+  const marks: Mark[] = useMemo(() => artHls.map((h) => {
+    const f = fieldById.get(h.field_id);
+    return { id: h.id, color: f?.color ?? "#475569", label: f?.label ?? "Other", kind: h.kind, rects: h.rects };
+  }), [artHls, fieldById]);
+  const pins: PinMark[] = useMemo(() => artVals.filter((v) => v.pin && fieldById.has(v.field_id)).map((v) => {
+    const f = fieldById.get(v.field_id)!;
+    return { key: v.field_id, color: f.color, label: f.label, pin: v.pin! };
+  }), [artVals, fieldById]);
+
+  async function upload(files: File[]) {
+    if (!files.length) return;
+    setUploading({ done: 0, total: files.length });
+    try {
+      const added = await api.addPdfs(projectId, templates[0]?.id ?? null, files, (done) => setUploading({ done, total: files.length }));
+      setArticles((xs) => [...xs, ...added]);
+      setSelId(added[0]?.id ?? selId);
+      toast(`${added.length} PDF${added.length > 1 ? "s" : ""} added`);
+    } catch (e) {
+      toast((e as Error).message, "error");
+      load();
+    } finally {
+      setUploading(null);
+    }
+  }
+
+  async function patchArticle(id: string, patch: Partial<ExArticle>) {
+    setArticles((xs) => xs.map((a) => (a.id === id ? { ...a, ...patch } : a)));
+    try {
+      await api.updateArticle(id, patch);
+    } catch (e) {
+      toast((e as Error).message, "error");
+    }
+  }
+
+  async function onSelectText(sel: { text: string; rects: Rect[]; page: number }) {
+    if (!art || !activeField) return;
+    try {
+      const h = await api.addHighlight({ project_id: projectId, article_id: art.id, field_id: activeField.id, kind: "text", page: sel.page, rects: sel.rects, text: sel.text });
+      setHighlights((xs) => [...xs, h]);
+      setFlashId(h.id);
+      if (art.status === "not_started") patchArticle(art.id, { status: "in_progress" });
+    } catch (e) {
+      toast((e as Error).message, "error");
+    }
+  }
+
+  async function onPin(pin: Pin) {
+    if (!art || !pinFor) return;
+    const field = pinFor;
+    setPinFor(null);
+    const prev = artVals.find((v) => v.field_id === field);
+    const next: ExValue = { project_id: projectId, article_id: art.id, field_id: field, manual: prev?.manual ?? "", pin };
+    setValues((xs) => [...xs.filter((v) => !(v.article_id === art.id && v.field_id === field)), next]);
+    try {
+      await api.saveValue({ project_id: projectId, article_id: art.id, field_id: field, pin });
+    } catch (e) {
+      toast((e as Error).message, "error");
+    }
+  }
+
+  const onManual = useCallback(async (fieldId: string, manual: string) => {
+    if (!selId) return;
+    setValues((xs) => {
+      const prev = xs.find((v) => v.article_id === selId && v.field_id === fieldId);
+      return [...xs.filter((v) => v !== prev), { project_id: projectId, article_id: selId, field_id: fieldId, manual, pin: prev?.pin ?? null }];
+    });
+    try {
+      await api.saveValue({ project_id: projectId, article_id: selId, field_id: fieldId, manual });
+    } catch (e) {
+      toast((e as Error).message, "error");
+    }
+  }, [projectId, selId]);
+
+  async function saveFields(next: ExField[]) {
+    if (!template) return;
+    setTemplates((ts) => ts.map((t) => (t.id === template.id ? { ...t, fields: next } : t)));
+    try {
+      await api.saveTemplateFields(template.id, next);
+    } catch (e) {
+      toast((e as Error).message, "error");
+    }
+  }
+
+  async function saveAsTemplate(name: string) {
+    if (!art) return;
+    try {
+      const t = await api.createTemplate(projectId, name, fields, templates.length);
+      setTemplates((ts) => [...ts, t]);
+      patchArticle(art.id, { template_id: t.id });
+      toast(`Saved as “${name}”`);
+    } catch (e) {
+      toast((e as Error).message, "error");
+    }
+  }
+
+  if (error) return <><AppHeader /><Empty title="This project could not be opened">{error}</Empty></>;
+  if (!project) return <><AppHeader /><div className="flex flex-1 items-center justify-center"><Spinner /></div></>;
+
+  const banner = pinFor
+    ? { text: `Click the spot in the PDF where “${fieldById.get(pinFor)?.label}” comes from.`, color: "#1d4ed8" }
+    : activeField
+      ? { text: `Highlighting into “${activeField.label}”: select text in the PDF.`, color: activeField.color }
+      : null;
+
+  return (
+    <div className="flex h-screen flex-col">
+      <AppHeader>
+        <span className="text-stone-300">/</span>
+        <Link href="/extract" className="text-stone-500 hover:text-ink">Extraction</Link>
+        <span className="text-stone-300">/</span>
+        <span className="truncate font-medium">{project.title}</span>
+      </AppHeader>
+      <input ref={fileInput} type="file" accept="application/pdf,.pdf" multiple hidden onChange={(e) => { upload([...(e.target.files ?? [])]); e.target.value = ""; }} />
+      <input
+        ref={attachInput}
+        type="file"
+        accept="application/pdf,.pdf"
+        hidden
+        onChange={async (e) => {
+          const f = e.target.files?.[0];
+          e.target.value = "";
+          if (!f || !art) return;
+          try {
+            const saved = await api.attachPdf(art, f);
+            setArticles((xs) => xs.map((a) => (a.id === saved.id ? saved : a)));
+          } catch (err) {
+            toast((err as Error).message, "error");
+          }
+        }}
+      />
+
+      <div className="flex min-h-0 flex-1">
+        {/* article list */}
+        <aside className="flex w-64 shrink-0 flex-col border-r border-stone-200 bg-white">
+          <div className="flex items-center gap-2 border-b border-stone-200 px-3 py-2.5">
+            <span className="text-xs font-semibold uppercase tracking-wide text-stone-500">Articles ({articles.length})</span>
+            <Button size="sm" variant="primary" className="ml-auto" disabled={!!uploading} onClick={() => fileInput.current?.click()}>
+              {uploading ? <><Spinner /> {uploading.done}/{uploading.total}</> : <><FileUp size={13} /> Add PDFs</>}
+            </Button>
+          </div>
+          <ul className="scroll-thin min-h-0 flex-1 space-y-1 overflow-auto p-2">
+            {articles.map((a) => {
+              const n = highlights.filter((h) => h.article_id === a.id).length;
+              return (
+                <li key={a.id}>
+                  <button
+                    onClick={() => { setSelId(a.id); setPinFor(null); }}
+                    className={clsx("w-full rounded-lg border px-2.5 py-2 text-left", a.id === selId ? "border-brand-500 bg-brand-50" : "border-transparent hover:bg-stone-50")}
+                  >
+                    <span className="block text-[13px] font-semibold">{shortCite(a)}</span>
+                    <span className="line-clamp-2 text-xs text-stone-500">{a.title}</span>
+                    <span className="mt-1 flex items-center gap-1.5 text-[11px] text-stone-600">
+                      <span className={clsx("h-1.5 w-1.5 rounded-full", STATUS_DOT[a.status])} /> {STATUS_LABEL[a.status]} · {n} highlight{n === 1 ? "" : "s"}
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </aside>
+
+        {!art ? (
+          <div className="flex-1">
+            <Empty title="Add your first PDFs" action={<Button variant="primary" onClick={() => fileInput.current?.click()}><FileUp size={14} /> Add PDFs</Button>}>
+              Upload the articles you want to read. Title, authors and year are read from each PDF; you can fix them afterwards.
+            </Empty>
+          </div>
+        ) : (
+          <>
+            {/* reader */}
+            <section className="flex min-w-0 flex-1 flex-col">
+              <div className="flex flex-wrap items-center gap-2 border-b border-stone-200 bg-white px-3 py-2">
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-semibold" title={art.title}>{art.title}</p>
+                  <p className="truncate text-xs text-stone-500">{[art.authors.slice(0, 4).join(", ") + (art.authors.length > 4 ? " et al." : ""), art.journal, art.year].filter(Boolean).join(" · ")}</p>
+                </div>
+                <Button size="sm" variant="ghost" onClick={() => setEditing(art)} aria-label="Edit article details"><Pencil size={13} /> Details</Button>
+                <select
+                  aria-label="Status"
+                  value={art.status}
+                  onChange={(e) => patchArticle(art.id, { status: e.target.value as ExStatus })}
+                  className="rounded-lg border border-stone-300 bg-white px-2 py-1 text-xs"
+                >
+                  {Object.entries(STATUS_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                </select>
+                <div className="flex items-center gap-1">
+                  <Button size="sm" aria-label="Zoom out" onClick={() => setZoom(ZOOMS[Math.max(0, ZOOMS.indexOf(zoom) - 1)])}><Minus size={13} /></Button>
+                  <span className="w-11 text-center text-xs">{Math.round(zoom * 100)}%</span>
+                  <Button size="sm" aria-label="Zoom in" onClick={() => setZoom(ZOOMS[Math.min(ZOOMS.length - 1, ZOOMS.indexOf(zoom) + 1)])}><Plus size={13} /></Button>
+                </div>
+                {banner && (
+                  <div className="flex w-full items-center gap-2 rounded-lg bg-stone-50 px-2.5 py-1.5 text-xs text-stone-700">
+                    <span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: banner.color }} />
+                    {banner.text}
+                    {pinFor && <button className="ml-auto underline" onClick={() => setPinFor(null)}>Cancel</button>}
+                  </div>
+                )}
+              </div>
+              <div className="min-h-0 flex-1">
+                {!art.pdf_path ? (
+                  <Empty title="No PDF for this article" action={<Button variant="primary" onClick={() => attachInput.current?.click()}>Attach PDF</Button>} />
+                ) : pdfError ? (
+                  <Empty title="The PDF could not be loaded">{pdfError}</Empty>
+                ) : !pdf ? (
+                  <div className="flex h-full items-center justify-center"><Spinner /></div>
+                ) : (
+                  <PdfReader
+                    ref={reader}
+                    data={pdf.data}
+                    scale={zoom}
+                    marks={marks}
+                    pins={pins}
+                    flashId={flashId}
+                    mode={pinFor ? "pin" : "text"}
+                    onSelectText={onSelectText}
+                    onPin={onPin}
+                  />
+                )}
+              </div>
+            </section>
+
+            {/* form */}
+            <aside className="w-[400px] shrink-0 border-l border-stone-200 bg-stone-50">
+              <FormPanel
+                article={art}
+                templates={templates}
+                template={template}
+                highlights={artHls}
+                values={artVals}
+                active={activeField?.id ?? null}
+                pinFor={pinFor}
+                nextColor={nextColor(fields)}
+                onActivate={(id) => { setActive(id); setPinFor(null); }}
+                onPickTemplate={(id) => patchArticle(art.id, { template_id: id })}
+                onSaveFields={saveFields}
+                onSaveAsTemplate={saveAsTemplate}
+                onJump={(h) => { reader.current?.goTo(h.page, h.rects[0]?.y ?? 0); setFlashId(h.id); }}
+                onJumpPin={(fid) => { const v = artVals.find((x) => x.field_id === fid); if (v?.pin) reader.current?.goTo(v.pin.p, v.pin.y); }}
+                onNote={async (h, note) => {
+                  setHighlights((xs) => xs.map((x) => (x.id === h.id ? { ...x, note } : x)));
+                  try { await api.updateHighlight(h.id, { note }); } catch (e) { toast((e as Error).message, "error"); }
+                }}
+                onDeleteHighlight={async (h) => {
+                  setHighlights((xs) => xs.filter((x) => x.id !== h.id));
+                  try { await api.deleteHighlight(h.id); } catch (e) { toast((e as Error).message, "error"); load(); }
+                }}
+                onManual={onManual}
+                onPinMode={setPinFor}
+                onClearPin={async (fid) => {
+                  setValues((xs) => xs.map((v) => (v.article_id === art.id && v.field_id === fid ? { ...v, pin: null } : v)));
+                  try { await api.saveValue({ project_id: projectId, article_id: art.id, field_id: fid, pin: null }); } catch (e) { toast((e as Error).message, "error"); }
+                }}
+              />
+            </aside>
+          </>
+        )}
+      </div>
+
+      <ArticleDetails
+        article={editing}
+        onClose={() => setEditing(null)}
+        onSave={(patch) => { if (editing) patchArticle(editing.id, patch); setEditing(null); }}
+        onDelete={async () => {
+          if (!editing) return;
+          const a = editing;
+          setEditing(null);
+          try {
+            await api.deleteArticle(a);
+            setArticles((xs) => xs.filter((x) => x.id !== a.id));
+            setHighlights((xs) => xs.filter((x) => x.article_id !== a.id));
+            setSelId((cur) => (cur === a.id ? null : cur));
+          } catch (e) {
+            toast((e as Error).message, "error");
+          }
+        }}
+        onReplacePdf={() => attachInput.current?.click()}
+      />
+    </div>
+  );
+}
+
+function ArticleDetails({ article, onClose, onSave, onDelete, onReplacePdf }: {
+  article: ExArticle | null; onClose: () => void; onSave: (p: Partial<ExArticle>) => void; onDelete: () => void; onReplacePdf: () => void;
+}) {
+  const [title, setTitle] = useState("");
+  const [authors, setAuthors] = useState("");
+  const [journal, setJournal] = useState("");
+  const [year, setYear] = useState("");
+  const [doi, setDoi] = useState("");
+  useEffect(() => {
+    if (!article) return;
+    setTitle(article.title);
+    setAuthors(article.authors.join("\n"));
+    setJournal(article.journal);
+    setYear(article.year ? String(article.year) : "");
+    setDoi(article.doi);
+  }, [article]);
+  return (
+    <Modal
+      open={!!article}
+      onClose={onClose}
+      title="Article details"
+      footer={
+        <>
+          <Button variant="danger" className="mr-auto" onClick={() => window.confirm("Delete this article, its PDF and all its highlights?") && onDelete()}><Trash2 size={13} /> Delete article</Button>
+          <Button onClick={onClose}>Cancel</Button>
+          <Button variant="primary" onClick={() => onSave({ title: title.trim(), authors: authors.split("\n").map((s) => s.trim()).filter(Boolean), journal: journal.trim(), year: Number(year) || null, doi: doi.trim() })}>Save</Button>
+        </>
+      }
+    >
+      <div className="space-y-3">
+        <div><Label>Title</Label><Textarea rows={2} value={title} onChange={(e) => setTitle(e.target.value)} /></div>
+        <div><Label>Authors (one per line, e.g. Pratiwi D)</Label><Textarea rows={4} value={authors} onChange={(e) => setAuthors(e.target.value)} /></div>
+        <div className="grid grid-cols-3 gap-3">
+          <div className="col-span-2"><Label>Journal</Label><Input value={journal} onChange={(e) => setJournal(e.target.value)} /></div>
+          <div><Label>Year</Label><Input inputMode="numeric" value={year} onChange={(e) => setYear(e.target.value)} /></div>
+        </div>
+        <div><Label>DOI</Label><Input value={doi} onChange={(e) => setDoi(e.target.value)} /></div>
+        <div className="flex items-center gap-2 text-xs text-stone-500">
+          <span className="truncate">{article?.pdf_name ?? "No PDF"}</span>
+          <Button size="sm" onClick={() => { onClose(); onReplacePdf(); }}>{article?.pdf_path ? "Replace PDF" : "Attach PDF"}</Button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+export default function ExtractWorkspacePage() {
+  return (
+    <RequireAuth>
+      <Workspace />
+    </RequireAuth>
+  );
+}

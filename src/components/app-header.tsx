@@ -2,7 +2,7 @@
 import { LogOut } from "lucide-react";
 import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 import { sb } from "@/lib/supabase";
 import { useAuth } from "./auth";
@@ -13,9 +13,19 @@ export function AppHeader({ children }: { children?: ReactNode }) {
   const router = useRouter();
   const name = (user?.user_metadata?.full_name as string) || user?.email || "";
   const [open, setOpen] = useState(false);
+  const path = usePathname() ?? "";
   return (
     <header className="flex h-14 shrink-0 items-center gap-4 border-b border-stone-200 bg-white px-4">
       <Link href="/reviews"><Logo /></Link>
+      {user && (
+        <nav aria-label="Workspaces" className="flex gap-1 rounded-lg bg-stone-100 p-0.5 text-xs font-medium">
+          {([["/reviews", "Screening"], ["/extract", "Extraction"]] as const).map(([href, label]) => (
+            <Link key={href} href={href} className={path.startsWith(href) ? "rounded-md bg-white px-2.5 py-1 text-ink shadow-sm" : "rounded-md px-2.5 py-1 text-stone-500 hover:text-ink"}>
+              {label}
+            </Link>
+          ))}
+        </nav>
+      )}
       <div className="flex min-w-0 flex-1 items-center gap-3">{children}</div>
       {user && (
         <div className="flex items-center gap-2">
