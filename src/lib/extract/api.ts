@@ -2,7 +2,7 @@
 import { parsePDF } from "../import/pdf";
 import { fetchAll, sb } from "../supabase";
 import type { Article } from "../types";
-import { DEFAULT_TEMPLATES, type ExArticle, type ExField, type ExHighlight, type ExProject, type ExTemplate, type ExValue, type Pin } from "./model";
+import { DEFAULT_TEMPLATES, type ExArticle, type ExTheme, type ExField, type ExHighlight, type ExProject, type ExTemplate, type ExValue, type Pin } from "./model";
 
 const BUCKET = "extract-pdfs";
 
@@ -37,12 +37,13 @@ export async function deleteProject(id: string) {
 }
 
 export async function loadWorkspace(projectId: string) {
-  const [project, templates, articles, highlights, values] = await Promise.all([
+  const [project, templates, articles, highlights, values, themes] = await Promise.all([
     sb().from("ex_projects").select("*").eq("id", projectId).single(),
     sb().from("ex_templates").select("*").eq("project_id", projectId).order("position").order("created_at"),
     sb().from("ex_articles").select("*").eq("project_id", projectId).order("created_at"),
     fetchAll<ExHighlight>((a, b) => sb().from("ex_highlights").select("*").eq("project_id", projectId).order("created_at").range(a, b)),
     fetchAll<ExValue>((a, b) => sb().from("ex_values").select("*").eq("project_id", projectId).range(a, b)),
+    sb().from("ex_themes").select("*").eq("project_id", projectId).order("position").order("created_at"),
   ]);
   return {
     project: check(project) as ExProject,
@@ -50,6 +51,7 @@ export async function loadWorkspace(projectId: string) {
     articles: check(articles) as ExArticle[],
     highlights,
     values,
+    themes: check(themes) as ExTheme[],
   };
 }
 
@@ -172,4 +174,16 @@ export async function importFromReview(
     onProgress?.(++done, todo.length);
   }
   return { projectId: project.id, added: todo.length, skipped: articles.length - todo.length, missingPdf };
+}
+
+export async function createTheme(t: Pick<ExTheme, "project_id" | "name" | "color" | "position">) {
+  return check(await sb().from("ex_themes").insert(t).select("*").single()) as ExTheme;
+}
+
+export async function updateTheme(id: string, patch: Partial<Pick<ExTheme, "name" | "color" | "description">>) {
+  check(await sb().from("ex_themes").update(patch).eq("id", id));
+}
+
+export async function deleteTheme(id: string) {
+  check(await sb().from("ex_themes").delete().eq("id", id));
 }

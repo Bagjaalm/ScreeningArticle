@@ -6,10 +6,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppHeader } from "@/components/app-header";
 import { RequireAuth } from "@/components/auth";
 import { FormPanel } from "@/components/extract/form-panel";
+import { SummaryView } from "@/components/extract/summary-view";
 import { PdfReader, type Mark, type PinMark, type ReaderHandle } from "@/components/extract/pdf-reader";
 import { Button, Empty, Input, Label, Modal, Spinner, Textarea, clsx, toast } from "@/components/ui";
 import * as api from "@/lib/extract/api";
-import { STATUS_LABEL, nextColor, shortCite, type ExArticle, type ExField, type ExHighlight, type ExProject, type ExStatus, type ExTemplate, type ExValue, type Pin, type Rect } from "@/lib/extract/model";
+import { STATUS_LABEL, nextColor, shortCite, type ExArticle, type ExField, type ExHighlight, type ExProject, type ExStatus, type ExTemplate, type ExTheme, type ExValue, type Pin, type Rect } from "@/lib/extract/model";
 
 const STATUS_DOT: Record<ExStatus, string> = { not_started: "bg-stone-400", in_progress: "bg-amber-500", completed: "bg-emerald-600" };
 const ZOOMS = [0.8, 1, 1.25, 1.5, 1.75, 2];
@@ -21,6 +22,9 @@ function Workspace() {
   const [articles, setArticles] = useState<ExArticle[]>([]);
   const [highlights, setHighlights] = useState<ExHighlight[]>([]);
   const [values, setValues] = useState<ExValue[]>([]);
+  const [themes, setThemes] = useState<ExTheme[]>([]);
+  const [tab, setTab] = useState<"read" | "summary">("read");
+  const [jump, setJump] = useState<{ page: number; y: number; key: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [selId, setSelId] = useState<string | null>(null);
   const [active, setActive] = useState<string | null>(null);
@@ -45,6 +49,7 @@ function Workspace() {
       setArticles(w.articles);
       setHighlights(w.highlights);
       setValues(w.values);
+      setThemes(w.themes);
       setSelId((cur) => cur ?? w.articles[0]?.id ?? null);
     } catch (e) {
       setError((e as Error).message);
@@ -145,6 +150,15 @@ function Workspace() {
     }
   }
 
+  async function setTheme(h: ExHighlight, themeId: string | null) {
+    setHighlights((xs) => xs.map((x) => (x.id === h.id ? { ...x, theme_id: themeId } : x)));
+    try {
+      await api.updateHighlight(h.id, { theme_id: themeId });
+    } catch (e) {
+      toast((e as Error).message, "error");
+    }
+  }
+
   async function onArea(area: { rect: Rect; image: Blob }) {
     if (!art || !activeField) return;
     try {
@@ -209,6 +223,11 @@ function Workspace() {
         <Link href="/extract" className="text-stone-500 hover:text-ink">Extraction</Link>
         <span className="text-stone-300">/</span>
         <span className="truncate font-medium">{project.title}</span>
+        <div role="tablist" className="ml-2 flex shrink-0 rounded-lg bg-stone-100 p-0.5 text-xs font-medium">
+          {([["read", "Read & extract"], ["summary", "Summary & themes"]] as const).map(([v, l]) => (
+            <button key={v} role="tab" aria-selected={tab === v} onClick={() => setTab(v)} className={clsx("rounded-md px-2.5 py-1", tab === v ? "bg-white shadow-sm" : "text-stone-500")}>{l}</button>
+          ))}
+        </div>
       </AppHeader>
       <input ref={fileInput} type="file" accept="application/pdf,.pdf" multiple hidden onChange={(e) => { upload([...(e.target.files ?? [])]); e.target.value = ""; }} />
       <input
@@ -229,7 +248,49 @@ function Workspace() {
         }}
       />
 
-      <div className="flex min-h-0 flex-1">
+      {tab === "summary" && (
+        <SummaryView
+          project={project}
+          articles={articles}
+          templates={templates}
+          highlights={highlights}
+          values={values}
+          themes={themes}
+          onOpen={(a, h) => {
+            setTab("read");
+            setSelId(a.id);
+            setPinFor(null);
+            if (h) {
+              setJump({ page: h.page, y: h.rects[0]?.y ?? 0, key: Date.now() });
+              setFlashId(h.id);
+            } else {
+              setJump({ page: 1, y: 0, key: Date.now() });
+            }
+          }}
+          onSetTheme={setTheme}
+          onSummary={async (summary) => {
+            setProject((p) => (p ? { ...p, summary } : p));
+            try { await api.updateProject(projectId, { summary }); } catch (e) { toast((e as Error).message, "error"); }
+          }}
+          onAddTheme={async (name, color) => {
+            try {
+              const t = await api.createTheme({ project_id: projectId, name, color, position: themes.length });
+              setThemes((ts) => [...ts, t]);
+            } catch (e) { toast((e as Error).message, "error"); }
+          }}
+          onUpdateTheme={async (t, patch) => {
+            setThemes((ts) => ts.map((x) => (x.id === t.id ? { ...x, ...patch } : x)));
+            try { await api.updateTheme(t.id, patch); } catch (e) { toast((e as Error).message, "error"); }
+          }}
+          onDeleteTheme={async (t) => {
+            setThemes((ts) => ts.filter((x) => x.id !== t.id));
+            setHighlights((xs) => xs.map((h) => (h.theme_id === t.id ? { ...h, theme_id: null } : h)));
+            try { await api.deleteTheme(t.id); } catch (e) { toast((e as Error).message, "error"); }
+          }}
+        />
+      )}
+
+      <div className={clsx("min-h-0 flex-1", tab === "read" ? "flex" : "hidden")}>
         {/* article list */}
         <aside className="flex w-64 shrink-0 flex-col border-r border-stone-200 bg-white">
           <div className="flex items-center gap-2 border-b border-stone-200 px-3 py-2.5">
@@ -326,6 +387,7 @@ function Workspace() {
                     onSelectText={onSelectText}
                     onPin={onPin}
                     onArea={onArea}
+                    jump={jump}
                   />
                 )}
               </div>
@@ -342,6 +404,8 @@ function Workspace() {
                 active={activeField?.id ?? null}
                 pinFor={pinFor}
                 nextColor={nextColor(fields)}
+                themes={themes}
+                onSetTheme={setTheme}
                 onActivate={(id) => { setActive(id); setPinFor(null); }}
                 onPickTemplate={(id) => patchArticle(art.id, { template_id: id })}
                 onSaveFields={saveFields}

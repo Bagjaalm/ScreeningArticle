@@ -2,7 +2,7 @@
 import { Check, MapPin, MoreHorizontal, Plus, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { imageUrl } from "@/lib/extract/api";
-import { tintOf, type ExArticle, type ExField, type ExHighlight, type ExTemplate, type ExValue } from "@/lib/extract/model";
+import { tintOf, type ExArticle, type ExField, type ExHighlight, type ExTemplate, type ExTheme, type ExValue } from "@/lib/extract/model";
 import { Popover } from "../popover";
 import { Button, Input, clsx } from "../ui";
 
@@ -26,6 +26,8 @@ interface Props {
   onPinMode: (fieldId: string | null) => void;
   onClearPin: (fieldId: string) => void;
   nextColor: string;
+  themes: ExTheme[];
+  onSetTheme: (h: ExHighlight, themeId: string | null) => void;
 }
 
 export function FormPanel(props: Props) {
@@ -187,7 +189,7 @@ function FieldCard(p: Props & {
   );
 }
 
-function HighlightItem({ h, color, withNote, onJump, onNote, onDeleteHighlight }: Props & { h: ExHighlight; color: string; withNote: boolean }) {
+function HighlightItem({ h, color, withNote, onJump, onNote, onDeleteHighlight, themes, onSetTheme }: Props & { h: ExHighlight; color: string; withNote: boolean }) {
   const [note, setNote] = useState(h.note);
   useEffect(() => setNote(h.note), [h.note]);
   return (
@@ -209,6 +211,17 @@ function HighlightItem({ h, color, withNote, onJump, onNote, onDeleteHighlight }
       )}
       <div className="mt-1.5 flex items-center gap-2">
         <button onClick={() => onJump(h)} className="rounded border border-indigo-200 bg-white px-1.5 py-0.5 text-[11px] text-indigo-900">Page {h.page}</button>
+        {withNote && (
+          <select
+            aria-label="Theme"
+            value={h.theme_id ?? ""}
+            onChange={(e) => onSetTheme(h, e.target.value || null)}
+            className="max-w-40 rounded border border-stone-300 bg-white px-1 py-0.5 text-[11px] text-stone-700"
+          >
+            <option value="">{themes.length ? "No theme yet" : "Themes: add in Summary"}</option>
+            {themes.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+          </select>
+        )}
         <button onClick={() => onDeleteHighlight(h)} aria-label="Delete highlight" className="ml-auto rounded p-1 text-stone-500 hover:bg-white/70 hover:text-rose-700"><Trash2 size={12} /></button>
       </div>
     </div>

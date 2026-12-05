@@ -69,6 +69,15 @@ export interface ExHighlight {
   created_at: string;
 }
 
+export interface ExTheme {
+  id: string;
+  project_id: string;
+  name: string;
+  color: string;
+  description: string;
+  position: number;
+}
+
 export interface Pin {
   p: number;
   x: number;

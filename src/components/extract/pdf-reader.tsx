@@ -44,6 +44,8 @@ interface Props {
   onSelectText: (sel: { text: string; rects: Rect[]; page: number }) => void;
   onPin: (pin: Pin) => void;
   onArea: (area: { rect: Rect; image: Blob }) => void;
+  /** scroll here once the document is ready (changes to `key` scroll again) */
+  jump?: { page: number; y: number; key: number } | null;
 }
 
 /** Text pieces of every page, in page units with a top-left origin. */
@@ -112,8 +114,17 @@ export const PdfReader = forwardRef<ReaderHandle, Props>(function PdfReader(prop
     };
   }, [view, doc, blocks]);
 
-  useImperativeHandle(ref, () => ({
-    goTo(page, y = 0) {
+  const goToRef = useRef<(page: number, y?: number) => void>(() => undefined);
+  const jump = props.jump;
+  useEffect(() => {
+    if (!jump || !doc || (view === "clean" && !blocks)) return;
+    const t = setTimeout(() => goToRef.current(jump.page, jump.y), 150);
+    return () => clearTimeout(t);
+  }, [jump, doc, view, blocks]);
+
+  useImperativeHandle(ref, () => ({ goTo: (page, y) => goToRef.current(page, y) }));
+  useEffect(() => {
+    goToRef.current = (page, y = 0) => {
       const box = root.current;
       if (!box) return;
       let el: HTMLElement | null = null;
@@ -128,8 +139,8 @@ export const PdfReader = forwardRef<ReaderHandle, Props>(function PdfReader(prop
       if (!el) return;
       const top = el.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop + offset - box.clientHeight * 0.3;
       box.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
-    },
-  }));
+    };
+  });
 
   function finishSelection(rects: Rect[], text: string) {
     const merged = mergeRects(rects);
