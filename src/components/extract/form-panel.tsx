@@ -22,7 +22,7 @@ interface Props {
   onJumpPin: (fieldId: string) => void;
   onNote: (h: ExHighlight, note: string) => void;
   onDeleteHighlight: (h: ExHighlight) => void;
-  onManual: (fieldId: string, text: string) => void;
+  onManual: (fieldId: string, text: string) => void | Promise<void>;
   onPinMode: (fieldId: string | null) => void;
   onClearPin: (fieldId: string) => void;
   nextColor: string;
@@ -228,8 +228,9 @@ function HighlightItem({ h, color, withNote, onJump, onNote, onDeleteHighlight, 
   );
 }
 
-function ManualBox({ initial, label, onSave }: { initial: string; label: string; onSave: (t: string) => void }) {
+function ManualBox({ initial, label, onSave }: { initial: string; label: string; onSave: (t: string) => void | Promise<void> }) {
   const [text, setText] = useState(initial);
+  const [state, setState] = useState<"idle" | "typing" | "saving" | "saved">("idle");
   const saved = useRef(initial);
   useEffect(() => {
     setText(initial);
@@ -237,21 +238,34 @@ function ManualBox({ initial, label, onSave }: { initial: string; label: string;
   }, [initial]);
   useEffect(() => {
     if (text === saved.current) return;
-    const t = setTimeout(() => {
+    setState("typing");
+    const t = setTimeout(async () => {
       saved.current = text;
-      onSave(text);
+      setState("saving");
+      await onSave(text);
+      setState("saved");
     }, 800);
     return () => clearTimeout(t);
   }, [text, onSave]);
+  useEffect(() => {
+    if (state !== "saved") return;
+    const t = setTimeout(() => setState("idle"), 2500);
+    return () => clearTimeout(t);
+  }, [state]);
   return (
-    <textarea
-      aria-label={`${label}, typed by hand`}
-      value={text}
-      onChange={(e) => setText(e.target.value)}
-      rows={text ? 2 : 1}
-      placeholder="Type here if you prefer, or if the PDF text is messy…"
-      className="mt-2 w-full resize-y rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-[13px] leading-snug outline-none focus:border-brand-500"
-    />
+    <div className="mt-2">
+      <textarea
+        aria-label={`${label}, typed by hand`}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        rows={text ? 2 : 1}
+        placeholder="Type here if you prefer, or if the PDF text is messy… (saves by itself)"
+        className="w-full resize-y rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-[13px] leading-snug outline-none focus:border-brand-500"
+      />
+      <p aria-live="polite" className={clsx("h-3.5 text-[11px]", state === "saved" ? "text-emerald-700" : "text-stone-400")}>
+        {state === "typing" ? "Typing…" : state === "saving" ? "Saving…" : state === "saved" ? "✓ Saved" : ""}
+      </p>
+    </div>
   );
 }
 
