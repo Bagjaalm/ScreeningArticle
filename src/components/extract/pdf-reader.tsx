@@ -1,5 +1,5 @@
 "use client";
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
+import React, { forwardRef, useEffect, useImperativeHandle, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import type { PDFDocumentProxy, PDFPageProxy } from "pdfjs-dist";
 import { buildBlocks, covered, type Block, type RawItem } from "@/lib/extract/clean-text";
 import { cleanSelection, mergeRects, tintOf, type ExHighlight, type Pin, type Rect } from "@/lib/extract/model";
@@ -46,6 +46,8 @@ interface Props {
   onArea: (area: { rect: Rect; image: Blob }) => void;
   /** scroll here once the document is ready (changes to `key` scroll again) */
   jump?: { page: number; y: number; key: number } | null;
+  /** right-click on a highlight offers to delete it */
+  onDeleteMark?: (id: string) => void;
 }
 
 /** Text pieces of every page, in page units with a top-left origin. */
@@ -75,6 +77,70 @@ export const PdfReader = forwardRef<ReaderHandle, Props>(function PdfReader(prop
   const [sizes, setSizes] = useState<{ w: number; h: number }[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [blocks, setBlocks] = useState<Block[] | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; mark: Mark } | null>(null);
+
+  useEffect(() => {
+    if (!menu) return;
+    const close = () => setMenu(null);
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
+    window.addEventListener("mousedown", close);
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("scroll", close, true);
+    return () => {
+      window.removeEventListener("mousedown", close);
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("scroll", close, true);
+    };
+  }, [menu]);
+
+  /** The highlight under the pointer, if any. */
+  function markAt(e: React.MouseEvent): Mark | null {
+    const target = e.target as HTMLElement;
+    if (view === "clean") {
+      const tok = target.closest<HTMLElement>("[data-r]");
+      if (!tok) return null;
+      const r = JSON.parse(tok.dataset.r!) as Rect;
+      return marks.find((m) => m.kind === "text" && covered(r, m.rects)) ?? null;
+    }
+    const page = target.closest<HTMLElement>("[data-page]");
+    if (!page) return null;
+    const b = page.getBoundingClientRect();
+    const x = (e.clientX - b.left) / b.width;
+    const y = (e.clientY - b.top) / b.height;
+    const p = Number(page.dataset.page);
+    const pad = 0.003;
+    // the most recent highlight wins where two overlap
+    return [...marks].reverse().find((m) => m.rects.some((r) => r.p === p && x >= r.x - pad && x <= r.x + r.w + pad && y >= r.y - pad && y <= r.y + r.h + pad)) ?? null;
+  }
+
+  function handleContextMenu(e: React.MouseEvent) {
+    if (!props.onDeleteMark) return;
+    const m = markAt(e);
+    if (!m) return;
+    e.preventDefault();
+    setMenu({ x: e.clientX, y: e.clientY, mark: m });
+  }
+
+  const contextMenu = menu && (
+    <div
+      role="menu"
+      className="fixed z-50 min-w-48 rounded-lg border border-stone-200 bg-white p-1 text-sm shadow-lg"
+      style={{ left: menu.x, top: menu.y }}
+      onMouseDown={(e) => e.stopPropagation()}
+    >
+      <div className="flex items-center gap-1.5 px-2 py-1 text-[11px] text-stone-500">
+        <span className="h-2.5 w-2.5 rounded-sm" style={{ background: menu.mark.color }} /> {menu.mark.label}
+      </div>
+      <button
+        role="menuitem"
+        autoFocus
+        className="w-full rounded-md px-2 py-1.5 text-left text-rose-700 hover:bg-rose-50"
+        onClick={() => { props.onDeleteMark?.(menu.mark.id); setMenu(null); }}
+      >
+        Delete highlight
+      </button>
+    </div>
+  );
 
   useEffect(() => {
     let live = true;
@@ -190,7 +256,8 @@ export const PdfReader = forwardRef<ReaderHandle, Props>(function PdfReader(prop
 
   if (view === "clean") {
     return (
-      <div ref={root} onMouseUp={handleMouseUp} className="scroll-thin h-full overflow-auto bg-white">
+      <div ref={root} onMouseUp={handleMouseUp} onContextMenu={handleContextMenu} className="scroll-thin h-full overflow-auto bg-white">
+        {contextMenu}
         {!blocks ? (
           <div className="flex h-full items-center justify-center gap-2 text-stone-500"><Spinner /> Preparing clean text…</div>
         ) : !blocks.some((b) => b.tokens.length) ? (
@@ -205,7 +272,8 @@ export const PdfReader = forwardRef<ReaderHandle, Props>(function PdfReader(prop
   }
 
   return (
-    <div ref={root} onMouseUp={handleMouseUp} className="scroll-thin h-full overflow-auto bg-stone-200 px-4 py-4">
+    <div ref={root} onMouseUp={handleMouseUp} onContextMenu={handleContextMenu} className="scroll-thin h-full overflow-auto bg-stone-200 px-4 py-4">
+      {contextMenu}
       <div className="mx-auto flex w-max flex-col items-center gap-4">
         {sizes.map((s, i) => (
           <PageView

@@ -184,6 +184,16 @@ function Workspace() {
     }
   }
 
+  async function deleteHl(h: ExHighlight) {
+    setHighlights((xs) => xs.filter((x) => x.id !== h.id));
+    try {
+      await api.deleteHighlight(h);
+    } catch (e) {
+      toast((e as Error).message, "error");
+      load();
+    }
+  }
+
   async function setTheme(h: ExHighlight, themeId: string | null) {
     setHighlights((xs) => xs.map((x) => (x.id === h.id ? { ...x, theme_id: themeId } : x)));
     try {
@@ -470,6 +480,7 @@ function Workspace() {
                     onPin={onPin}
                     onArea={onArea}
                     jump={jump}
+                    onDeleteMark={(id) => { const h = highlights.find((x) => x.id === id); if (h) deleteHl(h); }}
                   />
                 )}
               </div>
@@ -498,10 +509,7 @@ function Workspace() {
                   setHighlights((xs) => xs.map((x) => (x.id === h.id ? { ...x, note } : x)));
                   try { await api.updateHighlight(h.id, { note }); } catch (e) { toast((e as Error).message, "error"); }
                 }}
-                onDeleteHighlight={async (h) => {
-                  setHighlights((xs) => xs.filter((x) => x.id !== h.id));
-                  try { await api.deleteHighlight(h); } catch (e) { toast((e as Error).message, "error"); load(); }
-                }}
+                onDeleteHighlight={deleteHl}
                 onManual={onManual}
                 onPinMode={(f) => { setPinFor(f); if (f) { setView("pdf"); setAreaMode(false); } }}
                 onClearPin={async (fid) => {
