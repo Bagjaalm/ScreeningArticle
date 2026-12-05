@@ -1,5 +1,5 @@
 "use client";
-import { Check, MapPin, MoreHorizontal, Plus, Trash2, X } from "lucide-react";
+import { Check, MapPin, MoreHorizontal, Plus, StickyNote, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { imageUrl } from "@/lib/extract/api";
 import { tintOf, type ExArticle, type ExField, type ExHighlight, type ExTemplate, type ExTheme, type ExValue } from "@/lib/extract/model";
@@ -20,7 +20,7 @@ interface Props {
   onSaveAsTemplate: (name: string) => void;
   onJump: (h: ExHighlight) => void;
   onJumpPin: (fieldId: string) => void;
-  onNote: (h: ExHighlight, note: string) => void;
+  onNote: (h: ExHighlight, note: string) => void | Promise<void>;
   onDeleteHighlight: (h: ExHighlight) => void;
   onManual: (fieldId: string, text: string) => void | Promise<void>;
   onPinMode: (fieldId: string | null) => void;
@@ -198,6 +198,19 @@ function HighlightItem({ h, color, withNote, onJump, onNote, onDeleteHighlight, 
   const [note, setNote] = useState(h.note);
   useEffect(() => setNote(h.note), [h.note]);
   const isFinding = withNote || !!h.theme_id;
+  const [noteOpen, setNoteOpen] = useState(false);
+  const [noteState, setNoteState] = useState<"idle" | "saving" | "saved">("idle");
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const saveNote = async (text: string) => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+    if (text === h.note) return;
+    setNoteState("saving");
+    await onNote(h, text);
+    setNoteState("saved");
+    setTimeout(() => setNoteState("idle"), 2000);
+  };
+  const showNote = isFinding || h.kind === "area" || noteOpen || !!h.note;
   const [newTheme, setNewTheme] = useState<string | null>(null);
   function createTheme() {
     const name = (newTheme ?? "").trim();
@@ -211,18 +224,35 @@ function HighlightItem({ h, color, withNote, onJump, onNote, onDeleteHighlight, 
       ) : (
         <p className="line-clamp-4 font-serif text-[12.5px] leading-relaxed text-ink">“{h.text}”</p>
       )}
-      {(isFinding || h.kind === "area") && (
-        <input
-          aria-label={h.kind === "area" ? "What this area shows" : "Summary in your own words"}
-          value={note}
-          onChange={(e) => setNote(e.target.value)}
-          onBlur={() => note !== h.note && onNote(h, note)}
-          placeholder={h.kind === "area" ? "What does it show? Type the numbers you need" : "Summarise in your own words (optional)"}
-          className="mt-1.5 w-full rounded-md border border-stone-300 bg-white px-2 py-1 text-[12.5px] outline-none focus:border-brand-500"
-        />
+      {showNote && (
+        <div className="relative mt-1.5">
+          <textarea
+            rows={note.length > 60 ? 3 : 1}
+            autoFocus={noteOpen && !h.note}
+            aria-label={h.kind === "area" ? "What this area shows" : "Your note"}
+            value={note}
+            onChange={(e) => {
+              const v = e.target.value;
+              setNote(v);
+              if (timer.current) clearTimeout(timer.current);
+              timer.current = setTimeout(() => saveNote(v), 800);
+            }}
+            onBlur={() => { saveNote(note); if (!note.trim()) setNoteOpen(false); }}
+            placeholder={h.kind === "area" ? "What does it show? Type the numbers you need" : isFinding ? "Your note / summary in your own words (optional)" : "Your note about this highlight"}
+            className="block w-full resize-y rounded-md border border-stone-300 bg-white px-2 py-1 text-[12.5px] outline-none focus:border-brand-500"
+          />
+          {noteState !== "idle" && (
+            <span className="absolute -top-4 right-0 text-[10.5px] text-stone-500">{noteState === "saving" ? "Saving…" : "✓ Saved"}</span>
+          )}
+        </div>
       )}
       <div className="mt-1.5 flex items-center gap-2">
         <button onClick={() => onJump(h)} className="rounded border border-indigo-200 bg-white px-1.5 py-0.5 text-[11px] text-indigo-900">Page {h.page}</button>
+        {!showNote && (
+          <button onClick={() => setNoteOpen(true)} className="inline-flex items-center gap-1 rounded border border-stone-300 bg-white px-1.5 py-0.5 text-[11px] text-stone-600 hover:bg-stone-50">
+            <StickyNote size={11} /> Note
+          </button>
+        )}
         {newTheme !== null ? (
           <form className="flex items-center gap-1" onSubmit={(e) => { e.preventDefault(); createTheme(); }}>
             <input

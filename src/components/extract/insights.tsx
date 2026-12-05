@@ -75,8 +75,18 @@ export function ThemeBoard({ themes, findings, articles, num, onOpen, onSetTheme
                       className="cursor-grab rounded-md p-2.5 text-[13px] leading-snug shadow-sm active:cursor-grabbing"
                       style={{ background: t.id ? tintOf(t.color) : "#fffbe6", transform: `rotate(${i % 2 ? 0.6 : -0.6}deg)` }}
                     >
-                      {f.note || `“${f.text}”`}
-                      <Cite a={a} h={f} num={num} onOpen={onOpen} />
+                      {f.note ? (
+                        <>
+                          <span className="font-medium">{f.note}</span>
+                          <Cite a={a} h={f} num={num} onOpen={onOpen} />
+                          {f.text && <span className="mt-1 line-clamp-3 block font-serif text-[11.5px] text-stone-600">“{f.text}”</span>}
+                        </>
+                      ) : (
+                        <>
+                          {`“${f.text}”`}
+                          <Cite a={a} h={f} num={num} onOpen={onOpen} />
+                        </>
+                      )}
                       <select
                         aria-label="Move to theme"
                         value={f.theme_id ?? ""}
