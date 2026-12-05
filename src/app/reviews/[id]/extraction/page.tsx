@@ -3,7 +3,7 @@ import { ChevronLeft, ChevronRight, Download, ExternalLink, Highlighter, MoreVer
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AddArticlesDialog } from "@/components/add-articles";
 import { SendToExtraction } from "@/components/extract/send-to-extraction";
-import { AttachPdfButton, PdfViewer } from "@/components/fulltext-panel";
+import { ArticlePdfDrop, AttachPdfButton, PdfViewer } from "@/components/fulltext-panel";
 import { Popover } from "@/components/popover";
 import { useReview } from "@/components/review-context";
 import { Badge, Button, Empty, Input, Label, Select, Textarea, Toggle, clsx, toast } from "@/components/ui";
@@ -279,7 +279,7 @@ function ExtractionForm({ articleId, list, questions, answers, onNavigate, onClo
         <button className="ml-auto rounded p-1 hover:bg-stone-100" onClick={() => { if (!dirty || confirm("Discard unsaved changes?")) onClose(); }}><X size={18} /></button>
       </div>
       <div className="flex min-h-0 flex-1">
-        <div className="flex min-w-0 flex-1 flex-col gap-2 bg-stone-50 p-3">
+        <ArticlePdfDrop article={a} onChange={() => reload(["articles"])} disabled={!canEdit} className="flex min-w-0 flex-1 flex-col gap-2 bg-stone-50 p-3">
           <div className="flex items-center gap-2">
             {a.pdf_path ? <span className="text-xs text-stone-500">{a.pdf_name}</span> : canEdit && <AttachPdfButton article={a} onChange={() => reload(["articles"])} />}
             {a.doi && <a className="inline-flex items-center gap-1 text-xs text-brand-700" href={`https://doi.org/${a.doi}`} target="_blank" rel="noreferrer">DOI <ExternalLink size={11} /></a>}
@@ -288,13 +288,13 @@ function ExtractionForm({ articleId, list, questions, answers, onNavigate, onClo
           <div className="min-h-0 flex-1">
             {a.pdf_path ? <PdfViewer path={a.pdf_path} /> : (
               <div className="h-full overflow-y-auto rounded-lg border border-stone-200 bg-white p-4">
-                <p className="mb-2 text-xs text-stone-500">No PDF attached. Showing the abstract.</p>
+                <p className="mb-2 text-xs text-stone-500">No PDF attached. Showing the abstract.{canEdit && " Drag a PDF here to attach it."}</p>
                 <h2 className="mb-2 font-semibold">{a.title}</h2>
                 <p className="whitespace-pre-line leading-relaxed">{a.abstract || "No abstract."}</p>
               </div>
             )}
           </div>
-        </div>
+        </ArticlePdfDrop>
         <div className="flex w-[420px] shrink-0 flex-col border-l border-stone-200">
           <div className="scroll-thin flex-1 space-y-4 overflow-y-auto p-4">
             {!questions.length && <p className="text-stone-500">No questions yet. Close this view and use “Add question”.</p>}

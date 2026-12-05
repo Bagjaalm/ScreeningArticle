@@ -2,7 +2,7 @@
 import { ChevronLeft, ChevronRight, ChevronDown, Download, Plus, Star, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AddArticlesDialog } from "@/components/add-articles";
-import { AttachPdfButton, PdfViewer } from "@/components/fulltext-panel";
+import { ArticlePdfDrop, AttachPdfButton, PdfViewer } from "@/components/fulltext-panel";
 import { Popover } from "@/components/popover";
 import { useReview } from "@/components/review-context";
 import { Badge, Button, Empty, Select, Textarea, clsx, toast } from "@/components/ui";
@@ -259,7 +259,7 @@ function RobForm({ article: a, assessment, list, onNavigate, onClose, onSaved }:
         <button className="ml-auto rounded p-1 hover:bg-stone-100" onClick={() => { if (!dirty || confirm("Discard unsaved changes?")) onClose(); }}><X size={18} /></button>
       </div>
       <div className="flex min-h-0 flex-1">
-        <div className="flex min-w-0 flex-1 flex-col gap-2 bg-stone-50 p-3">
+        <ArticlePdfDrop article={a} onChange={() => reload(["articles"])} disabled={!canEdit} className="flex min-w-0 flex-1 flex-col gap-2 bg-stone-50 p-3">
           {!a.pdf_path && canEdit && <div><AttachPdfButton article={a} onChange={() => reload(["articles"])} /></div>}
           <div className="min-h-0 flex-1">
             {a.pdf_path ? <PdfViewer path={a.pdf_path} /> : (
@@ -269,7 +269,7 @@ function RobForm({ article: a, assessment, list, onNavigate, onClose, onSaved }:
               </div>
             )}
           </div>
-        </div>
+        </ArticlePdfDrop>
         <div className="flex w-[480px] shrink-0 flex-col border-l border-stone-200">
           <div className="scroll-thin flex-1 space-y-5 overflow-y-auto p-4">
             {(tool === "rob2" || tool === "robins_i") && (
