@@ -1,5 +1,5 @@
 "use client";
-import { FileUp, Minus, Pencil, Plus, Trash2 } from "lucide-react";
+import { CheckSquare, FileUp, Minus, Pencil, Plus, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -37,6 +37,8 @@ function Workspace() {
   const [pdfError, setPdfError] = useState<string | null>(null);
   const [uploading, setUploading] = useState<{ done: number; total: number } | null>(null);
   const [editing, setEditing] = useState<ExArticle | null>(null);
+  const [picked, setPicked] = useState<Set<string> | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const reader = useRef<ReaderHandle>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const attachInput = useRef<HTMLInputElement>(null);
@@ -122,6 +124,29 @@ function Workspace() {
     } catch (e) {
       toast((e as Error).message, "error");
     }
+  }
+
+  async function deletePicked() {
+    if (!picked?.size) return;
+    const list = articles.filter((a) => picked.has(a.id));
+    if (!window.confirm(`Delete ${list.length} article${list.length === 1 ? "" : "s"} with their PDFs and highlights? This cannot be undone.`)) return;
+    setDeleting(true);
+    const gone = new Set<string>();
+    for (const a of list) {
+      try {
+        await api.deleteArticle(a);
+        gone.add(a.id);
+      } catch (e) {
+        toast(`${shortCite(a)}: ${(e as Error).message}`, "error");
+      }
+    }
+    setArticles((xs) => xs.filter((x) => !gone.has(x.id)));
+    setHighlights((xs) => xs.filter((x) => !gone.has(x.article_id)));
+    setValues((xs) => xs.filter((x) => !gone.has(x.article_id)));
+    setSelId((cur) => (cur && gone.has(cur) ? null : cur));
+    setPicked(null);
+    setDeleting(false);
+    if (gone.size) toast(`${gone.size} article${gone.size === 1 ? "" : "s"} deleted`);
   }
 
   async function onSelectText(sel: { text: string; rects: Rect[]; page: number }) {
@@ -295,18 +320,55 @@ function Workspace() {
         <aside className="flex w-64 shrink-0 flex-col border-r border-stone-200 bg-white">
           <div className="flex items-center gap-2 border-b border-stone-200 px-3 py-2.5">
             <span className="text-xs font-semibold uppercase tracking-wide text-stone-500">Articles ({articles.length})</span>
-            <Button size="sm" variant="primary" className="ml-auto" disabled={!!uploading} onClick={() => fileInput.current?.click()}>
+            {articles.length > 0 && !picked && (
+              <Button size="sm" variant="ghost" className="ml-auto px-1.5" onClick={() => setPicked(new Set())} title="Select several articles"><CheckSquare size={13} /> Select</Button>
+            )}
+            <Button size="sm" variant="primary" className={picked || !articles.length ? "ml-auto" : ""} disabled={!!uploading} onClick={() => fileInput.current?.click()}>
               {uploading ? <><Spinner /> {uploading.done}/{uploading.total}</> : <><FileUp size={13} /> Add PDFs</>}
             </Button>
           </div>
+          {picked && (
+            <div className="flex flex-wrap items-center gap-2 border-b border-stone-200 bg-stone-50 px-3 py-2 text-xs">
+              <label className="flex items-center gap-1.5">
+                <input
+                  type="checkbox"
+                  checked={picked.size === articles.length && articles.length > 0}
+                  ref={(el) => { if (el) el.indeterminate = picked.size > 0 && picked.size < articles.length; }}
+                  onChange={(e) => setPicked(e.target.checked ? new Set(articles.map((a) => a.id)) : new Set())}
+                />
+                All
+              </label>
+              <span className="text-stone-500">{picked.size} selected</span>
+              <Button size="sm" variant="danger" className="ml-auto" disabled={!picked.size || deleting} onClick={deletePicked}>
+                {deleting ? <Spinner /> : <Trash2 size={12} />} Delete
+              </Button>
+              <Button size="sm" variant="ghost" disabled={deleting} onClick={() => setPicked(null)}>Cancel</Button>
+            </div>
+          )}
           <ul className="scroll-thin min-h-0 flex-1 space-y-1 overflow-auto p-2">
             {articles.map((a) => {
               const n = highlights.filter((h) => h.article_id === a.id).length;
               return (
-                <li key={a.id}>
+                <li key={a.id} className="flex items-start gap-1.5">
+                  {picked && (
+                    <input
+                      type="checkbox"
+                      aria-label={`Select ${shortCite(a)}`}
+                      className="mt-3 ml-1 shrink-0"
+                      checked={picked.has(a.id)}
+                      onChange={(e) => setPicked((cur) => { const n = new Set(cur ?? []); if (e.target.checked) n.add(a.id); else n.delete(a.id); return n; })}
+                    />
+                  )}
                   <button
-                    onClick={() => { setSelId(a.id); setPinFor(null); }}
-                    className={clsx("w-full rounded-lg border px-2.5 py-2 text-left", a.id === selId ? "border-brand-500 bg-brand-50" : "border-transparent hover:bg-stone-50")}
+                    onClick={() => {
+                      if (picked) {
+                        setPicked((cur) => { const n = new Set(cur ?? []); if (n.has(a.id)) n.delete(a.id); else n.add(a.id); return n; });
+                        return;
+                      }
+                      setSelId(a.id);
+                      setPinFor(null);
+                    }}
+                    className={clsx("min-w-0 flex-1 rounded-lg border px-2.5 py-2 text-left", picked ? (picked.has(a.id) ? "border-rose-300 bg-rose-50" : "border-transparent hover:bg-stone-50") : a.id === selId ? "border-brand-500 bg-brand-50" : "border-transparent hover:bg-stone-50")}
                   >
                     <span className="block text-[13px] font-semibold">{shortCite(a)}</span>
                     <span className="line-clamp-2 text-xs text-stone-500">{a.title}</span>
