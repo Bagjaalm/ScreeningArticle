@@ -1,7 +1,8 @@
 "use client";
-import { ChevronLeft, ChevronRight, Download, ExternalLink, MoreVertical, Plus, Search, Sparkles, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, ExternalLink, Highlighter, MoreVertical, Plus, Search, Sparkles, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AddArticlesDialog } from "@/components/add-articles";
+import { SendToExtraction } from "@/components/extract/send-to-extraction";
 import { AttachPdfButton, PdfViewer } from "@/components/fulltext-panel";
 import { Popover } from "@/components/popover";
 import { useReview } from "@/components/review-context";
@@ -22,7 +23,7 @@ const TYPES: { value: AnswerType; label: string }[] = [
 const STATUS = { not_started: "Not started", in_progress: "In progress", completed: "Completed" } as const;
 
 export default function ExtractionPage() {
-  const { articles, reviewId, canEdit, reload } = useReview();
+  const { articles, review, reviewId, canEdit, reload } = useReview();
   const [questions, setQuestions] = useState<Question[]>([]);
   const [answers, setAnswers] = useState<Answer[]>([]);
   const [filter, setFilter] = useState("");
@@ -30,6 +31,7 @@ export default function ExtractionPage() {
   const [addOpen, setAddOpen] = useState(false);
   const [qPanel, setQPanel] = useState<Question | "new" | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
+  const [sendOpen, setSendOpen] = useState(false);
 
   const load = useCallback(async () => {
     const qs = await sb().from("extraction_questions").select("*").eq("review_id", reviewId).order("position").order("created_at");
@@ -66,6 +68,7 @@ export default function ExtractionPage() {
           {canEdit && <Button onClick={() => setAddOpen(true)}><Plus size={14} /> Add articles</Button>}
           {canEdit && <Button onClick={() => setQPanel("new")}><Plus size={14} /> Add question</Button>}
           <Button onClick={exportCsv} disabled={!list.length}><Download size={14} /> Export</Button>
+          <Button onClick={() => setSendOpen(true)} disabled={!pool.length} title="Read and highlight these PDFs in the Extraction workspace"><Highlighter size={14} /> Send to Extraction</Button>
         </div>
       </div>
 
@@ -135,6 +138,7 @@ export default function ExtractionPage() {
       </div>
 
       <AddArticlesDialog open={addOpen} onClose={() => setAddOpen(false)} target="in_extraction" />
+      <SendToExtraction open={sendOpen} onClose={() => setSendOpen(false)} reviewId={reviewId} reviewTitle={review?.title ?? "Extraction"} articles={pool} />
       {openId && (
         <ExtractionForm articleId={openId} list={list} questions={questions} answers={ans} onNavigate={setOpenId}
           onClose={() => { setOpenId(null); load(); }} onSaved={load} />
@@ -236,7 +240,7 @@ function ExtractionForm({ articleId, list, questions, answers, onNavigate, onClo
   articleId: string; list: Article[]; questions: Question[]; answers: Map<string, string[]>;
   onNavigate: (id: string) => void; onClose: () => void; onSaved: () => void;
 }) {
-  const { articles, reviewId, canEdit, reload } = useReview();
+  const { articles, review, reviewId, canEdit, reload } = useReview();
   const a = articles.find((x) => x.id === articleId)!;
   const [draft, setDraft] = useState<Record<string, string[]>>({});
   const [dirty, setDirty] = useState(false);

@@ -7,6 +7,7 @@ Butuh sekitar 15 menit. Kamu tidak perlu mengirim kunci rahasia apa pun ke chat.
 1. Buka https://supabase.com, login, klik **New project**. Pilih region **Southeast Asia (Singapore)**, buat password database (simpan sendiri).
 2. Setelah project siap, buka menu **SQL Editor** → **New query**.
 3. Buka file [`supabase/migrations/20261204000000_init.sql`](../supabase/migrations/20261204000000_init.sql) di GitHub, klik **Raw**, salin semua isinya, tempel ke SQL Editor, lalu klik **Run**. Harus muncul "Success".
+   - Lakukan hal yang sama untuk file migrasi berikutnya, urut sesuai nama: [`20261205000000_extraction_workspace.sql`](../supabase/migrations/20261205000000_extraction_workspace.sql) (menu **Extraction**). Kalau database kamu sudah jalan sebelumnya, cukup jalankan file yang belum pernah dijalankan.
 4. Buka **Project Settings → API** (atau **Data API / API Keys**). Catat dua nilai ini:
    - **Project URL** (contoh `https://abcd1234.supabase.co`)
    - **anon / publishable key**
