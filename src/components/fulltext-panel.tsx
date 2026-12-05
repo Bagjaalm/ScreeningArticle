@@ -1,9 +1,10 @@
 "use client";
 import { ExternalLink, FileSearch, Paperclip, Trash2 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { pdfUrl, removePdf, uploadPdf } from "@/lib/actions";
 import { sb } from "@/lib/supabase";
 import type { Article } from "@/lib/types";
+import { PdfDropZone } from "./pdf-drop-zone";
 import { Button, Spinner, toast } from "./ui";
 
 export async function autoRetrieve(article: Article): Promise<{ found: boolean; url?: string; message?: string }> {
@@ -14,6 +15,39 @@ export async function autoRetrieve(article: Article): Promise<{ found: boolean; 
     body: JSON.stringify({ articleId: article.id }),
   });
   return res.json();
+}
+
+/** Attach a PDF to an article, replacing the one it has. */
+export async function attachPdfFile(article: Article, f: File) {
+  if (article.pdf_path) await removePdf(article);
+  await uploadPdf(article.review_id, article.id, f, f.name, "upload");
+}
+
+/** Lets a PDF be dropped onto an area to attach it to the article. */
+export function ArticlePdfDrop({ article, onChange, disabled, className, children }: { article: Article; onChange: () => void; disabled?: boolean; className?: string; children: ReactNode }) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <PdfDropZone
+      className={className}
+      shield={!!article.pdf_path}
+      disabled={disabled || busy}
+      label={article.pdf_path ? "Drop PDF to replace the attached one" : "Drop PDF to attach it"}
+      onFiles={async ([f]) => {
+        setBusy(true);
+        try {
+          await attachPdfFile(article, f);
+          toast("PDF attached.");
+          onChange();
+        } catch (err) {
+          toast((err as Error).message, "error");
+        } finally {
+          setBusy(false);
+        }
+      }}
+    >
+      {children}
+    </PdfDropZone>
+  );
 }
 
 export function AttachPdfButton({ article, onChange, size = "sm", label = "Attach PDF" }: { article: Article; onChange: () => void; size?: "sm" | "md"; label?: string }) {
@@ -29,8 +63,7 @@ export function AttachPdfButton({ article, onChange, size = "sm", label = "Attac
         if (!f) return;
         setBusy(true);
         try {
-          if (article.pdf_path) await removePdf(article);
-          await uploadPdf(article.review_id, article.id, f, f.name, "upload");
+          await attachPdfFile(article, f);
           onChange();
         } catch (err) {
           toast((err as Error).message, "error");
@@ -58,6 +91,7 @@ export function FullTextPanel({ article, canEdit, onChange }: { article: Article
   const [busy, setBusy] = useState(false);
   const [landing, setLanding] = useState<string | null>(null);
   return (
+    <ArticlePdfDrop article={article} onChange={onChange} disabled={!canEdit} className="h-full">
     <div className="flex h-full min-h-[420px] flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
         {article.pdf_path ? (
@@ -91,9 +125,10 @@ export function FullTextPanel({ article, canEdit, onChange }: { article: Article
       )}
       <div className="min-h-0 flex-1">
         {article.pdf_path ? <PdfViewer path={article.pdf_path} /> : (
-          <div className="flex h-full items-center justify-center rounded-lg border border-dashed border-stone-300 text-stone-400">No full text attached</div>
+          <div className="flex h-full items-center justify-center rounded-lg border border-dashed border-stone-300 text-stone-400">{canEdit ? "No full text attached. Drag a PDF here to attach it." : "No full text attached"}</div>
         )}
       </div>
     </div>
+    </ArticlePdfDrop>
   );
 }

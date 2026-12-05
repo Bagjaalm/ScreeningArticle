@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppHeader } from "@/components/app-header";
 import { RequireAuth } from "@/components/auth";
+import { PdfDropZone } from "@/components/pdf-drop-zone";
 import { FormPanel } from "@/components/extract/form-panel";
 import { SummaryView } from "@/components/extract/summary-view";
 import { PdfReader, type Mark, type PinMark, type ReaderHandle } from "@/components/extract/pdf-reader";
@@ -123,6 +124,16 @@ function Workspace() {
       load();
     } finally {
       setUploading(null);
+    }
+  }
+
+  async function attach(f: File) {
+    if (!art) return;
+    try {
+      const saved = await api.attachPdf(art, f);
+      setArticles((xs) => xs.map((a) => (a.id === saved.id ? saved : a)));
+    } catch (err) {
+      toast((err as Error).message, "error");
     }
   }
 
@@ -289,16 +300,10 @@ function Workspace() {
         type="file"
         accept="application/pdf,.pdf"
         hidden
-        onChange={async (e) => {
+        onChange={(e) => {
           const f = e.target.files?.[0];
           e.target.value = "";
-          if (!f || !art) return;
-          try {
-            const saved = await api.attachPdf(art, f);
-            setArticles((xs) => xs.map((a) => (a.id === saved.id ? saved : a)));
-          } catch (err) {
-            toast((err as Error).message, "error");
-          }
+          if (f) attach(f);
         }}
       />
 
@@ -344,7 +349,13 @@ function Workspace() {
         />
       )}
 
-      <div className={clsx("min-h-0 flex-1", tab === "read" ? "flex" : "hidden")}>
+      <PdfDropZone
+        multiple
+        disabled={!!uploading}
+        label="Drop PDFs to add them to this project"
+        onFiles={upload}
+        className={clsx("min-h-0 flex-1", tab === "read" ? "flex" : "hidden")}
+      >
         {/* article list (collapsible) */}
         {!listOpen && (
           <aside className="flex w-11 shrink-0 flex-col items-center gap-2 border-r border-stone-200 bg-white py-2.5">
@@ -425,7 +436,7 @@ function Workspace() {
         {!art ? (
           <div className="flex-1">
             <Empty title="Add your first PDFs" action={<Button variant="primary" onClick={() => fileInput.current?.click()}><FileUp size={14} /> Add PDFs</Button>}>
-              Upload the articles you want to read. Title, authors and year are read from each PDF; you can fix them afterwards.
+              Upload or drag in the articles you want to read. Title, authors and year are read from each PDF; you can fix them afterwards.
             </Empty>
           </div>
         ) : (
@@ -470,7 +481,11 @@ function Workspace() {
               </div>
               <div className="min-h-0 flex-1">
                 {!art.pdf_path ? (
-                  <Empty title="No PDF for this article" action={<Button variant="primary" onClick={() => attachInput.current?.click()}>Attach PDF</Button>} />
+                  <PdfDropZone className="h-full" label="Drop PDF to attach it to this article" onFiles={([f]) => attach(f)}>
+                    <Empty title="No PDF for this article" action={<Button variant="primary" onClick={() => attachInput.current?.click()}>Attach PDF</Button>}>
+                      Or drag a PDF here.
+                    </Empty>
+                  </PdfDropZone>
                 ) : pdfError ? (
                   <Empty title="The PDF could not be loaded">{pdfError}</Empty>
                 ) : !pdf ? (
@@ -531,7 +546,7 @@ function Workspace() {
             </aside>
           </>
         )}
-      </div>
+      </PdfDropZone>
 
       <ArticleDetails
         article={editing}
