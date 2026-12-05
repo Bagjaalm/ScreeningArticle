@@ -1,5 +1,5 @@
 "use client";
-import { CheckSquare, FileUp, Minus, Pencil, Plus, Trash2 } from "lucide-react";
+import { CheckSquare, FileUp, Minus, PanelLeftClose, PanelLeftOpen, Pencil, Plus, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -38,6 +38,15 @@ function Workspace() {
   const [uploading, setUploading] = useState<{ done: number; total: number } | null>(null);
   const [editing, setEditing] = useState<ExArticle | null>(null);
   const [picked, setPicked] = useState<Set<string> | null>(null);
+  const [listOpen, setListOpenState] = useState(true);
+  useEffect(() => {
+    // remember the choice between visits
+    if (window.localStorage.getItem("extract.listOpen") === "0") setListOpenState(false);
+  }, []);
+  const setListOpen = (open: boolean) => {
+    setListOpenState(open);
+    window.localStorage.setItem("extract.listOpen", open ? "1" : "0");
+  };
   const [deleting, setDeleting] = useState(false);
   const reader = useRef<ReaderHandle>(null);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -316,9 +325,20 @@ function Workspace() {
       )}
 
       <div className={clsx("min-h-0 flex-1", tab === "read" ? "flex" : "hidden")}>
-        {/* article list */}
-        <aside className="flex w-64 shrink-0 flex-col border-r border-stone-200 bg-white">
+        {/* article list (collapsible) */}
+        {!listOpen && (
+          <aside className="flex w-11 shrink-0 flex-col items-center gap-2 border-r border-stone-200 bg-white py-2.5">
+            <button onClick={() => setListOpen(true)} aria-label="Show article list" title="Show article list" className="rounded-md p-1.5 text-stone-600 hover:bg-stone-100">
+              <PanelLeftOpen size={17} />
+            </button>
+            <span className="text-[11px] font-semibold text-stone-500" title={`${articles.length} articles`}>{articles.length}</span>
+          </aside>
+        )}
+        <aside className={clsx("w-64 shrink-0 flex-col border-r border-stone-200 bg-white", listOpen ? "flex" : "hidden")}>
           <div className="flex items-center gap-2 border-b border-stone-200 px-3 py-2.5">
+            <button onClick={() => setListOpen(false)} aria-label="Hide article list" title="Hide article list" className="-ml-1 rounded-md p-1 text-stone-500 hover:bg-stone-100">
+              <PanelLeftClose size={16} />
+            </button>
             <span className="text-xs font-semibold uppercase tracking-wide text-stone-500">Articles ({articles.length})</span>
             {articles.length > 0 && !picked && (
               <Button size="sm" variant="ghost" className="ml-auto px-1.5" onClick={() => setPicked(new Set())} title="Select several articles"><CheckSquare size={13} /> Select</Button>
