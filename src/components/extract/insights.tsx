@@ -38,7 +38,7 @@ export function ThemeBoard({ themes, findings, articles, num, onOpen, onSetTheme
   const [over, setOver] = useState<string | null>(null);
   const art = new Map(articles.map((a) => [a.id, a]));
   const cols = [...themes, NONE];
-  if (!findings.length) return <p className="rounded-xl border border-dashed border-stone-300 bg-white p-6 text-center text-stone-500">No findings yet. Highlight text into a “Main findings” box first.</p>;
+  if (!findings.length) return <p className="rounded-xl border border-dashed border-stone-300 bg-white p-6 text-center text-stone-500">No findings yet. Highlight text into a “Main findings” box, or give any highlight a theme in the form.</p>;
   return (
     <div>
       <p className="mb-3 text-xs text-stone-500">Drag a note to another theme to regroup it. (Or use the menu on the note.)</p>

@@ -1,7 +1,7 @@
 "use client";
 import { BookOpen, MoreHorizontal, Plus, Quote, Search } from "lucide-react";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
-import { PALETTE, shortCite, type ExArticle, type ExHighlight, type ExProject, type ExTemplate, type ExTheme, type ExValue } from "@/lib/extract/model";
+import { PALETTE, shortCite, tintOf, type ExArticle, type ExHighlight, type ExProject, type ExTemplate, type ExTheme, type ExValue } from "@/lib/extract/model";
 import { Charts, CompareTable, RelationMap, ThemeBoard } from "./insights";
 import { numberArticles, parseSummary, vancouver } from "@/lib/extract/summary";
 import { Popover } from "../popover";
@@ -22,14 +22,14 @@ interface Props {
   onDeleteTheme: (t: ExTheme) => void;
 }
 
-/** Highlights filed in a "findings" box of their article's template. */
+/** Highlights filed in a "findings" box of their article's template, plus any other highlight given a theme. */
 export function findingsOf(articles: ExArticle[], templates: ExTemplate[], highlights: ExHighlight[]) {
   const boxes = new Map<string, Set<string>>();
   for (const a of articles) {
     const t = templates.find((x) => x.id === a.template_id) ?? templates[0];
     boxes.set(a.id, new Set((t?.fields ?? []).filter((f) => f.findings).map((f) => f.id)));
   }
-  return highlights.filter((h) => boxes.get(h.article_id)?.has(h.field_id));
+  return highlights.filter((h) => !!h.theme_id || boxes.get(h.article_id)?.has(h.field_id));
 }
 
 export function SummaryView(p: Props) {
@@ -217,7 +217,7 @@ export function SummaryView(p: Props) {
           </div>
           {!findings.length ? (
             <div className="rounded-xl border border-dashed border-stone-300 bg-white p-6 text-center text-stone-500">
-              Findings appear here once you highlight text into a “Main findings” box. Give each one a theme here or in the form.
+              Findings appear here once you highlight text into a “Main findings” box, or give a highlight from any other box a theme in the form.
             </div>
           ) : (
             <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
@@ -253,6 +253,10 @@ export function SummaryView(p: Props) {
                               <option value="">Not grouped yet</option>
                               {themes.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
                             </select>
+                            {(() => {
+                              const box = (templates.find((x) => x.id === a.template_id) ?? templates[0])?.fields.find((x) => x.id === f.field_id);
+                              return box && !box.findings ? <span className="ml-2 rounded px-1.5 py-0.5 text-[11px]" style={{ background: tintOf(box.color), color: "#3e4751" }}>from {box.label}</span> : null;
+                            })()}
                           </li>
                         );
                       })}

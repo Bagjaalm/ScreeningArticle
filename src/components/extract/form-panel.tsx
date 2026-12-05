@@ -90,6 +90,7 @@ export function FormPanel(props: Props) {
             onActivate={() => onActivate(f.id)}
             onRename={(label) => onSaveFields(fields.map((x) => (x.id === f.id ? { ...x, label } : x)))}
             onRemove={() => onSaveFields(fields.filter((x) => x.id !== f.id))}
+            onToggleFindings={() => onSaveFields(fields.map((x) => (x.id === f.id ? { ...x, findings: !x.findings } : x)))}
             templateName={template?.name ?? ""}
           />
         ))}
@@ -119,7 +120,7 @@ export function FormPanel(props: Props) {
 
 function FieldCard(p: Props & {
   field: ExField; isActive: boolean; hls: ExHighlight[]; value?: ExValue; templateName: string;
-  onActivate: () => void; onRename: (label: string) => void; onRemove: () => void;
+  onActivate: () => void; onRename: (label: string) => void; onRemove: () => void; onToggleFindings: () => void;
 }) {
   const { field: f, isActive, hls, value, pinFor } = p;
   const [renaming, setRenaming] = useState(false);
@@ -149,6 +150,9 @@ function FieldCard(p: Props & {
           {(close) => (
             <div className="flex flex-col text-sm">
               <button className="rounded-lg px-2 py-1.5 text-left hover:bg-stone-100" onClick={() => { setLabel(f.label); setRenaming(true); close(); }}>Rename box</button>
+              <button className="rounded-lg px-2 py-1.5 text-left hover:bg-stone-100" onClick={() => { p.onToggleFindings(); close(); }}>
+                {f.findings ? "Stop counting all as findings" : "Count all highlights as findings"}
+              </button>
               <button
                 className="rounded-lg px-2 py-1.5 text-left text-rose-700 hover:bg-rose-50"
                 onClick={() => {
@@ -192,6 +196,7 @@ function FieldCard(p: Props & {
 function HighlightItem({ h, color, withNote, onJump, onNote, onDeleteHighlight, themes, onSetTheme }: Props & { h: ExHighlight; color: string; withNote: boolean }) {
   const [note, setNote] = useState(h.note);
   useEffect(() => setNote(h.note), [h.note]);
+  const isFinding = withNote || !!h.theme_id;
   return (
     <div className="rounded-lg px-2.5 py-2" style={{ background: tintOf(color) }}>
       {h.kind === "area" && h.image_path ? (
@@ -199,7 +204,7 @@ function HighlightItem({ h, color, withNote, onJump, onNote, onDeleteHighlight, 
       ) : (
         <p className="line-clamp-4 font-serif text-[12.5px] leading-relaxed text-ink">“{h.text}”</p>
       )}
-      {(withNote || h.kind === "area") && (
+      {(isFinding || h.kind === "area") && (
         <input
           aria-label={h.kind === "area" ? "What this area shows" : "Summary in your own words"}
           value={note}
@@ -211,17 +216,16 @@ function HighlightItem({ h, color, withNote, onJump, onNote, onDeleteHighlight, 
       )}
       <div className="mt-1.5 flex items-center gap-2">
         <button onClick={() => onJump(h)} className="rounded border border-indigo-200 bg-white px-1.5 py-0.5 text-[11px] text-indigo-900">Page {h.page}</button>
-        {withNote && (
-          <select
-            aria-label="Theme"
-            value={h.theme_id ?? ""}
-            onChange={(e) => onSetTheme(h, e.target.value || null)}
-            className="max-w-40 rounded border border-stone-300 bg-white px-1 py-0.5 text-[11px] text-stone-700"
-          >
-            <option value="">{themes.length ? "No theme yet" : "Themes: add in Summary"}</option>
-            {themes.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-          </select>
-        )}
+        <select
+          aria-label="Theme"
+          title={withNote ? "Theme" : "Pick a theme to add this highlight to Findings by theme"}
+          value={h.theme_id ?? ""}
+          onChange={(e) => onSetTheme(h, e.target.value || null)}
+          className="max-w-40 rounded border border-stone-300 bg-white px-1 py-0.5 text-[11px] text-stone-700"
+        >
+          <option value="">{!themes.length ? "Themes: add in Summary" : withNote ? "No theme yet" : "Add to a theme…"}</option>
+          {themes.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+        </select>
         <button onClick={() => onDeleteHighlight(h)} aria-label="Delete highlight" className="ml-auto rounded p-1 text-stone-500 hover:bg-white/70 hover:text-rose-700"><Trash2 size={12} /></button>
       </div>
     </div>
