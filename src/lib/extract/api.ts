@@ -1,6 +1,7 @@
 "use client";
 import { parsePDF } from "../import/pdf";
 import { fetchAll, sb } from "../supabase";
+import type { Article } from "../types";
 import { DEFAULT_TEMPLATES, type ExArticle, type ExField, type ExHighlight, type ExProject, type ExTemplate, type ExValue, type Pin } from "./model";
 
 const BUCKET = "extract-pdfs";
@@ -14,9 +15,9 @@ export async function listProjects() {
   return check(await sb().from("ex_projects").select("*, ex_articles(count)").order("updated_at", { ascending: false })) as (ExProject & { ex_articles: { count: number }[] })[];
 }
 
-export async function createProject(title: string, description: string) {
+export async function createProject(title: string, description: string, sourceReviewId: string | null = null) {
   const { data: u } = await sb().auth.getUser();
-  const p = check(await sb().from("ex_projects").insert({ title, description, owner_id: u.user!.id }).select("*").single()) as ExProject;
+  const p = check(await sb().from("ex_projects").insert({ title, description, owner_id: u.user!.id, source_review_id: sourceReviewId }).select("*").single()) as ExProject;
   check(await sb().from("ex_templates").insert(DEFAULT_TEMPLATES.map((t, i) => ({ project_id: p.id, name: t.name, fields: t.fields, position: i }))));
   return p;
 }
@@ -104,18 +105,71 @@ export async function createTemplate(projectId: string, name: string, fields: Ex
   return check(await sb().from("ex_templates").insert({ project_id: projectId, name, fields, position }).select("*").single()) as ExTemplate;
 }
 
-export async function addHighlight(h: Omit<ExHighlight, "id" | "created_at" | "note" | "theme_id">) {
+export async function addHighlight(h: Omit<ExHighlight, "id" | "created_at" | "note" | "theme_id" | "image_path">) {
   return check(await sb().from("ex_highlights").insert(h).select("*").single()) as ExHighlight;
+}
+
+/** An area box: store the cropped picture next to the PDF, then the highlight. */
+export async function addAreaHighlight(h: Omit<ExHighlight, "id" | "created_at" | "note" | "theme_id" | "image_path" | "text" | "kind">, image: Blob) {
+  const path = `${h.project_id}/${h.article_id}/area_${Date.now()}.png`;
+  const up = await sb().storage.from(BUCKET).upload(path, image, { contentType: "image/png" });
+  if (up.error) throw new Error(up.error.message);
+  return check(await sb().from("ex_highlights").insert({ ...h, kind: "area", text: `Area on page ${h.page}`, image_path: path }).select("*").single()) as ExHighlight;
+}
+
+const urlCache = new Map<string, Promise<string>>();
+export function imageUrl(path: string) {
+  if (!urlCache.has(path)) {
+    urlCache.set(path, sb().storage.from(BUCKET).createSignedUrl(path, 60 * 60 * 6).then((r) => {
+      if (r.error) throw new Error(r.error.message);
+      return r.data.signedUrl;
+    }));
+  }
+  return urlCache.get(path)!;
 }
 
 export async function updateHighlight(id: string, patch: Partial<Pick<ExHighlight, "note" | "theme_id" | "field_id">>) {
   check(await sb().from("ex_highlights").update(patch).eq("id", id));
 }
 
-export async function deleteHighlight(id: string) {
-  check(await sb().from("ex_highlights").delete().eq("id", id));
+export async function deleteHighlight(h: Pick<ExHighlight, "id" | "image_path">) {
+  if (h.image_path) await sb().storage.from(BUCKET).remove([h.image_path]);
+  check(await sb().from("ex_highlights").delete().eq("id", h.id));
 }
 
 export async function saveValue(v: { project_id: string; article_id: string; field_id: string; manual?: string; pin?: Pin | null }) {
   check(await sb().from("ex_values").upsert(v, { onConflict: "article_id,field_id" }));
+}
+
+/**
+ * Copy screened articles (with their PDFs) from a review into an extraction project.
+ * Articles already copied into that project are skipped, so it can be run again after more screening.
+ */
+export async function importFromReview(
+  target: { projectId: string } | { title: string; reviewId: string },
+  articles: Pick<Article, "id" | "title" | "authors" | "journal" | "year" | "doi" | "pdf_path" | "pdf_name">[],
+  onProgress?: (done: number, total: number) => void,
+) {
+  const project = "projectId" in target ? { id: target.projectId } : await createProject(target.title, "", target.reviewId);
+  const existing = check(await sb().from("ex_articles").select("source_article_id").eq("project_id", project.id)) as { source_article_id: string | null }[];
+  const have = new Set(existing.map((x) => x.source_article_id));
+  const todo = articles.filter((a) => !have.has(a.id));
+  const tmpl = check(await sb().from("ex_templates").select("id").eq("project_id", project.id).order("position").limit(1)) as { id: string }[];
+  let done = 0;
+  let missingPdf = 0;
+  for (const a of todo) {
+    const art = check(await sb().from("ex_articles").insert({
+      project_id: project.id, template_id: tmpl[0]?.id ?? null, source_article_id: a.id,
+      title: a.title, authors: a.authors, journal: a.journal, year: a.year, doi: a.doi,
+    }).select("*").single()) as ExArticle;
+    if (a.pdf_path) {
+      const file = await sb().storage.from("pdfs").download(a.pdf_path);
+      if (file.data) await attachPdf(art, Object.assign(file.data, { name: a.pdf_name ?? "fulltext.pdf" }));
+      else missingPdf++;
+    } else {
+      missingPdf++;
+    }
+    onProgress?.(++done, todo.length);
+  }
+  return { projectId: project.id, added: todo.length, skipped: articles.length - todo.length, missingPdf };
 }

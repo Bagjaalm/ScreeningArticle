@@ -64,6 +64,7 @@ export interface ExHighlight {
   rects: Rect[];
   text: string;
   note: string;
+  image_path: string | null;
   theme_id: string | null;
   created_at: string;
 }

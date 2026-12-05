@@ -1,6 +1,7 @@
 "use client";
 import { Check, MapPin, MoreHorizontal, Plus, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { imageUrl } from "@/lib/extract/api";
 import { tintOf, type ExArticle, type ExField, type ExHighlight, type ExTemplate, type ExValue } from "@/lib/extract/model";
 import { Popover } from "../popover";
 import { Button, Input, clsx } from "../ui";
@@ -191,14 +192,18 @@ function HighlightItem({ h, color, withNote, onJump, onNote, onDeleteHighlight }
   useEffect(() => setNote(h.note), [h.note]);
   return (
     <div className="rounded-lg px-2.5 py-2" style={{ background: tintOf(color) }}>
-      <p className="line-clamp-4 font-serif text-[12.5px] leading-relaxed text-ink">“{h.text}”</p>
-      {withNote && (
+      {h.kind === "area" && h.image_path ? (
+        <AreaThumb path={h.image_path} />
+      ) : (
+        <p className="line-clamp-4 font-serif text-[12.5px] leading-relaxed text-ink">“{h.text}”</p>
+      )}
+      {(withNote || h.kind === "area") && (
         <input
-          aria-label="Summary in your own words"
+          aria-label={h.kind === "area" ? "What this area shows" : "Summary in your own words"}
           value={note}
           onChange={(e) => setNote(e.target.value)}
           onBlur={() => note !== h.note && onNote(h, note)}
-          placeholder="Summarise in your own words (optional)"
+          placeholder={h.kind === "area" ? "What does it show? Type the numbers you need" : "Summarise in your own words (optional)"}
           className="mt-1.5 w-full rounded-md border border-stone-300 bg-white px-2 py-1 text-[12.5px] outline-none focus:border-brand-500"
         />
       )}
@@ -234,5 +239,22 @@ function ManualBox({ initial, label, onSave }: { initial: string; label: string;
       placeholder="Type here if you prefer, or if the PDF text is messy…"
       className="mt-2 w-full resize-y rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-[13px] leading-snug outline-none focus:border-brand-500"
     />
+  );
+}
+
+function AreaThumb({ path }: { path: string }) {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    imageUrl(path).then((u) => live && setUrl(u)).catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [path]);
+  return url ? (
+    // eslint-disable-next-line @next/next/no-img-element
+    <a href={url} target="_blank" rel="noreferrer"><img src={url} alt="Area cut from the PDF" className="max-h-48 w-full rounded border border-white/60 bg-white object-contain" /></a>
+  ) : (
+    <div className="h-16 animate-pulse rounded bg-white/60" />
   );
 }

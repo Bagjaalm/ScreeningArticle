@@ -72,6 +72,7 @@ create table public.ex_highlights (
   rects jsonb not null default '[]',
   text text not null default '',
   note text not null default '',
+  image_path text,  -- for an area box: the cropped picture, in the extract-pdfs bucket
   theme_id uuid references public.ex_themes (id) on delete set null,
   created_by uuid references auth.users (id) on delete set null default auth.uid(),
   created_at timestamptz not null default now()

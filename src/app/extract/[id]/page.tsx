@@ -27,6 +27,8 @@ function Workspace() {
   const [pinFor, setPinFor] = useState<string | null>(null);
   const [flashId, setFlashId] = useState<string | null>(null);
   const [zoom, setZoom] = useState(1.25);
+  const [view, setView] = useState<"pdf" | "clean">("pdf");
+  const [areaMode, setAreaMode] = useState(false);
   const [pdf, setPdf] = useState<{ path: string; data: Uint8Array } | null>(null);
   const [pdfError, setPdfError] = useState<string | null>(null);
   const [uploading, setUploading] = useState<{ done: number; total: number } | null>(null);
@@ -143,6 +145,17 @@ function Workspace() {
     }
   }
 
+  async function onArea(area: { rect: Rect; image: Blob }) {
+    if (!art || !activeField) return;
+    try {
+      const h = await api.addAreaHighlight({ project_id: projectId, article_id: art.id, field_id: activeField.id, page: area.rect.p, rects: [area.rect] }, area.image);
+      setHighlights((xs) => [...xs, h]);
+      if (art.status === "not_started") patchArticle(art.id, { status: "in_progress" });
+    } catch (e) {
+      toast((e as Error).message, "error");
+    }
+  }
+
   const onManual = useCallback(async (fieldId: string, manual: string) => {
     if (!selId) return;
     setValues((xs) => {
@@ -183,9 +196,11 @@ function Workspace() {
 
   const banner = pinFor
     ? { text: `Click the spot in the PDF where “${fieldById.get(pinFor)?.label}” comes from.`, color: "#1d4ed8" }
-    : activeField
-      ? { text: `Highlighting into “${activeField.label}”: select text in the PDF.`, color: activeField.color }
-      : null;
+    : !activeField
+      ? null
+      : areaMode && view === "pdf"
+        ? { text: `Area box into “${activeField.label}”: drag a box around a table or figure.`, color: activeField.color }
+        : { text: `Highlighting into “${activeField.label}”: select text ${view === "clean" ? "below" : "in the PDF"}.`, color: activeField.color };
 
   return (
     <div className="flex h-screen flex-col">
@@ -268,6 +283,15 @@ function Workspace() {
                 >
                   {Object.entries(STATUS_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
                 </select>
+                <div role="group" aria-label="View" className="flex rounded-lg bg-stone-100 p-0.5 text-xs font-medium">
+                  {([["pdf", "Original PDF"], ["clean", "Clean text"]] as const).map(([v, l]) => (
+                    <button key={v} onClick={() => { setView(v); if (v === "clean") setAreaMode(false); }} className={clsx("rounded-md px-2.5 py-1", view === v ? "bg-white shadow-sm" : "text-stone-500")}>{l}</button>
+                  ))}
+                </div>
+                <div role="group" aria-label="Highlight with" className="flex rounded-lg bg-stone-100 p-0.5 text-xs font-medium">
+                  <button onClick={() => setAreaMode(false)} className={clsx("rounded-md px-2.5 py-1", !areaMode ? "bg-white shadow-sm" : "text-stone-500")}>Select text</button>
+                  <button onClick={() => { setAreaMode(true); setView("pdf"); setPinFor(null); }} className={clsx("rounded-md px-2.5 py-1", areaMode ? "bg-white shadow-sm" : "text-stone-500")}>Area box</button>
+                </div>
                 <div className="flex items-center gap-1">
                   <Button size="sm" aria-label="Zoom out" onClick={() => setZoom(ZOOMS[Math.max(0, ZOOMS.indexOf(zoom) - 1)])}><Minus size={13} /></Button>
                   <span className="w-11 text-center text-xs">{Math.round(zoom * 100)}%</span>
@@ -293,12 +317,15 @@ function Workspace() {
                     ref={reader}
                     data={pdf.data}
                     scale={zoom}
+                    view={view}
                     marks={marks}
                     pins={pins}
                     flashId={flashId}
-                    mode={pinFor ? "pin" : "text"}
+                    mode={pinFor ? "pin" : areaMode ? "area" : "text"}
+                    activeColor={activeField?.color ?? "#1d4ed8"}
                     onSelectText={onSelectText}
                     onPin={onPin}
+                    onArea={onArea}
                   />
                 )}
               </div>
@@ -327,10 +354,10 @@ function Workspace() {
                 }}
                 onDeleteHighlight={async (h) => {
                   setHighlights((xs) => xs.filter((x) => x.id !== h.id));
-                  try { await api.deleteHighlight(h.id); } catch (e) { toast((e as Error).message, "error"); load(); }
+                  try { await api.deleteHighlight(h); } catch (e) { toast((e as Error).message, "error"); load(); }
                 }}
                 onManual={onManual}
-                onPinMode={setPinFor}
+                onPinMode={(f) => { setPinFor(f); if (f) { setView("pdf"); setAreaMode(false); } }}
                 onClearPin={async (fid) => {
                   setValues((xs) => xs.map((v) => (v.article_id === art.id && v.field_id === fid ? { ...v, pin: null } : v)));
                   try { await api.saveValue({ project_id: projectId, article_id: art.id, field_id: fid, pin: null }); } catch (e) { toast((e as Error).message, "error"); }
