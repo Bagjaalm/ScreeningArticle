@@ -3,6 +3,7 @@ import { BookOpen, MoreHorizontal, Plus, Quote, Search } from "lucide-react";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { PALETTE, shortCite, tintOf, type ExArticle, type ExHighlight, type ExProject, type ExTemplate, type ExTheme, type ExValue } from "@/lib/extract/model";
 import { Charts, CompareTable, RelationMap, ThemeBoard } from "./insights";
+import { SynthesisView } from "./synthesis";
 import { numberArticles, parseSummary, vancouver } from "@/lib/extract/summary";
 import { Popover } from "../popover";
 import { Button, Input, clsx } from "../ui";
@@ -38,7 +39,7 @@ export function SummaryView(p: Props) {
   const [text, setText] = useState(project.summary);
   const [editing, setEditing] = useState(!project.summary);
   const [filter, setFilter] = useState<string>("all");
-  const [sub, setSub] = useState<"summary" | "board" | "map" | "compare" | "charts">("summary");
+  const [sub, setSub] = useState<"summary" | "synthesis" | "board" | "map" | "compare" | "charts">("summary");
   const [newTheme, setNewTheme] = useState("");
   const area = useRef<HTMLTextAreaElement>(null);
   const saved = useRef(project.summary);
@@ -111,12 +112,16 @@ export function SummaryView(p: Props) {
         </div>
 
         <div role="tablist" aria-label="Views" className="flex flex-wrap gap-1 rounded-xl bg-stone-100 p-1 text-[13px] font-medium">
-          {([["summary", "Summary & themes"], ["board", "Theme board"], ["map", "Relationship map"], ["compare", "Compare studies"], ["charts", "Charts"]] as const).map(([v, l]) => (
+          {([["summary", "Summary & themes"], ["synthesis", "Synthesis by theme"], ["board", "Theme board"], ["map", "Relationship map"], ["compare", "Compare studies"], ["charts", "Charts"]] as const).map(([v, l]) => (
             <button key={v} role="tab" aria-selected={sub === v} onClick={() => setSub(v)} className={clsx("rounded-lg px-3 py-1.5", sub === v ? "bg-white shadow-sm" : "text-stone-500 hover:text-ink")}>{l}</button>
           ))}
         </div>
 
-        {sub !== "summary" && (() => {
+        {sub === "synthesis" && (
+          <SynthesisView project={project} articles={articles} templates={templates} themes={themes} findings={findings} num={num} onOpen={p.onOpen} onUpdateTheme={p.onUpdateTheme} />
+        )}
+
+        {sub !== "summary" && sub !== "synthesis" && (() => {
           const ip = { articles, templates, highlights, values: p.values, themes, findings, num, onOpen: p.onOpen, onSetTheme: p.onSetTheme };
           return sub === "board" ? <ThemeBoard {...ip} /> : sub === "map" ? <RelationMap {...ip} /> : sub === "compare" ? <CompareTable {...ip} /> : <Charts {...ip} />;
         })()}
@@ -387,13 +392,14 @@ function ThemeDescription({ theme, onSave }: { theme: ExTheme; onSave: (d: strin
   const [d, setD] = useState(theme.description);
   useEffect(() => setD(theme.description), [theme.description]);
   return (
-    <input
-      aria-label={`What “${theme.name}” means`}
+    <textarea
+      aria-label={`Summary of “${theme.name}”`}
       value={d}
       onChange={(e) => setD(e.target.value)}
       onBlur={() => d !== theme.description && onSave(d)}
-      placeholder="Describe this theme (optional)"
-      className="mx-4 mb-1 w-[calc(100%-2rem)] rounded border border-transparent px-1 py-0.5 text-[12.5px] text-stone-600 outline-none hover:border-stone-200 focus:border-brand-500"
+      rows={Math.min(4, Math.max(1, d.split("\n").length, Math.ceil(d.length / 60)))}
+      placeholder="Describe or summarise this theme (optional)"
+      className="mx-4 mb-1 block w-[calc(100%-2rem)] resize-none rounded border border-transparent px-1 py-0.5 text-[12.5px] text-stone-600 outline-none hover:border-stone-200 focus:border-brand-500"
     />
   );
 }
