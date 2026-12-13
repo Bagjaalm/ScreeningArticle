@@ -1,0 +1,2 @@
+PT	AU	AF	TI	SO	LA	DT	DE	ID	AB	C1	CR	NR	TC	PY	VL	BP	EP	DI	UT	
+J	Liu, F; Song, T	Liu, Feng; Song, Tao	Efficacy of an "mHealth" App for Hypertension	JOURNAL OF MEDICAL INTERNET RESEARCH	English	Article	hypertension; mHealth	ADHERENCE	Hypertension is a burden.	[Liu, F] Univ A, China.	Alessa T, 2019, JMIR MHEALTH UHEALTH, V7, DOI 10.2196/13645; Smith J, 2020, LANCET, V1, P2	2	5	2023	25	1	9	10.2196/43809	WOS:001131000000001	

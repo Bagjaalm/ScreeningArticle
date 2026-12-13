@@ -1,3 +1,14 @@
+/**
+ * The record exactly as it was in the imported file, field by field and in order.
+ * Kept so an export can hand the original fields (cited references, affiliations,
+ * Scopus/WoS ids, ...) back to tools like VOSviewer.
+ * Tagged formats store [tag, value] pairs; CSV stores [column header, value] pairs.
+ */
+export interface RawRecord {
+  format: "ris" | "ciw" | "csv";
+  fields: [string, string][];
+}
+
 export interface ParsedRef {
   title: string;
   abstract: string;
@@ -15,6 +26,7 @@ export interface ParsedRef {
   publication_type: string;
   language: string;
   publisher: string;
+  raw?: RawRecord | null;
 }
 
 export type ImportFormat =

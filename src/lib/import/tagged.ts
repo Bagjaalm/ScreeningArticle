@@ -17,6 +17,8 @@ const first = (f: Fields, ...tags: string[]) => {
 };
 const all = (f: Fields, ...tags: string[]) => tags.flatMap((t) => f.get(t) ?? []);
 
+const pairs = (f: Fields): [string, string][] => [...f].flatMap(([tag, vals]) => vals.map((v) => [tag, v] as [string, string]));
+
 function lines(text: string) {
   return text.replace(/^﻿/, "").replace(/\r\n?/g, "\n").split("\n");
 }
@@ -78,6 +80,7 @@ function risToRef(f: Fields): ParsedRef {
   r.publication_type = first(f, "TY");
   r.language = first(f, "LA");
   r.publisher = first(f, "PB");
+  r.raw = { format: "ris", fields: pairs(f) };
   return finalize(r);
 }
 
@@ -188,6 +191,7 @@ function ciwToRef(f: Fields): ParsedRef {
   const ut = first(f, "UT");
   if (r.doi) r.url = `https://doi.org/${r.doi}`;
   else if (ut) r.url = `https://www.webofscience.com/wos/woscc/full-record/${ut}`;
+  r.raw = { format: "ciw", fields: pairs(f) };
   return finalize(r);
 }
 

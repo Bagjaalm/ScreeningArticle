@@ -1,7 +1,7 @@
 import Papa from "papaparse";
 import { emptyRef, finalize, hasContent, type ParsedRef } from "./types";
 
-const ALIASES: Record<keyof Omit<ParsedRef, "year">, string[]> & { year: string[] } = {
+const ALIASES: Record<keyof Omit<ParsedRef, "year" | "raw">, string[]> & { year: string[] } = {
   title: ["title", "article title", "document title", "ti", "primary title", "titles"],
   abstract: ["abstract", "ab", "abstract note", "summary"],
   authors: ["authors", "author", "author full names", "au", "author(s)", "creators"],
@@ -15,14 +15,18 @@ const ALIASES: Record<keyof Omit<ParsedRef, "year">, string[]> & { year: string[
   pmid: ["pmid", "pubmed id", "pubmed_id", "pm"],
   url: ["url", "link", "links"],
   keywords: ["keywords", "author keywords", "index keywords", "keywords plus", "manual tags", "mesh terms", "de", "kw"],
-  publication_type: ["type", "document type", "item type", "publication type", "pt"],
+  publication_type: ["type", "document type", "item type", "publication type", "dt", "pt"],
   language: ["language", "language of original document", "la"],
   publisher: ["publisher", "pu"],
 };
 
 export function parseCSV(text: string): ParsedRef[] {
-  const res = Papa.parse<Record<string, string>>(text.replace(/^﻿/, ""), {
+  const body = text.replace(/^﻿/, "");
+  // Web of Science tab-delimited files are not quoted, so a stray " must not start a quoted field
+  const tabbed = body.split(/\r?\n/, 1)[0].includes("\t");
+  const res = Papa.parse<Record<string, string>>(body, {
     header: true,
+    ...(tabbed ? { delimiter: "\t", quoteChar: "\u0000" } : {}),
     skipEmptyLines: true,
     transformHeader: (h) => h.trim(),
   });
@@ -68,6 +72,7 @@ export function parseCSV(text: string): ParsedRef[] {
       r.publication_type = g("publication_type");
       r.language = g("language");
       r.publisher = g("publisher");
+      r.raw = { format: "csv", fields: headers.filter((h) => (row[h] ?? "").trim()).map((h) => [h, row[h]] as [string, string]) };
       return finalize(r);
     })
     .filter(hasContent);
