@@ -18,6 +18,9 @@ export function detectFormat(filename: string, head: string): ImportFormat | nul
   if (/^FN (Clarivate|Thomson)/m.test(h) || (/^PT [JBSP]\s*$/m.test(h) && /^(AU|TI|SO) /m.test(h))) return "ciw";
   if (/^PMID- ?\d+/m.test(h)) return "nbib";
   if (/^TY  - /m.test(h)) return "ris";
+  // Web of Science "Tab-delimited" export: a header row of field tags (PT, AU, TI, ...) separated by tabs
+  const first = h.split("\n")[0];
+  if (first.includes("\t") && /(^|\t)TI(\t|$)/.test(first) && /(^|\t)(PT|AU)(\t|$)/.test(first)) return "csv";
   if (/^%0 /m.test(h) || (/^%T /m.test(h) && /^%A /m.test(h))) return "endnote_tagged";
   if (/@\w+\s*[{(]/.test(h)) return "bibtex";
   const map: Record<string, ImportFormat> = {

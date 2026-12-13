@@ -7,7 +7,7 @@ Saring is a web app for screening studies in systematic reviews, made for teams.
 - Screen titles and abstracts: include / maybe / exclude, exclusion reasons, labels, notes, keyword highlighting, filters, keyboard shortcuts
 - Work together: invite by email with roles, blind mode, conflict detection and resolution
 - Full-text screening with PDF upload and open-access retrieval (Unpaywall, Europe PMC)
-- Exports to CSV (with decisions), RIS and BibTeX
+- Exports to CSV (with decisions), RIS and BibTeX, plus Web of Science (.txt) and Scopus (.csv) for VOSviewer: records keep their original fields, cited references included
 
 Stack: Next.js (App Router) + Supabase (Postgres, Auth, Storage, row level security). Deploys on Vercel.
 

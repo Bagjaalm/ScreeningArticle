@@ -24,21 +24,7 @@ export function articleRow(a: Article, extra: Record<string, unknown> = {}) {
   };
 }
 
-export function toRIS(list: Article[]): string {
-  const L = (t: string, v: string | number | null | undefined) => (v === null || v === undefined || v === "" ? "" : `${t}  - ${v}\n`);
-  return list
-    .map((a) => {
-      let s = "TY  - JOUR\n";
-      s += L("TI", a.title);
-      for (const au of a.authors) s += L("AU", au);
-      s += L("PY", a.year) + L("DA", a.pub_date) + L("T2", a.journal) + L("VL", a.volume) + L("IS", a.issue);
-      const [sp, ep] = a.pages.split(/[-–]/);
-      s += L("SP", sp) + L("EP", ep) + L("DO", a.doi) + L("UR", a.url) + L("AN", a.pmid) + L("AB", a.abstract) + L("LA", a.language);
-      for (const k of a.keywords) s += L("KW", k);
-      return s + "ER  - \n";
-    })
-    .join("\n");
-}
+export { toRIS } from "./export-biblio";
 
 export function toBibTeX(list: Article[]): string {
   const esc = (s: string) => s.replace(/[{}]/g, "").replace(/([&%$#_])/g, "\\$1");

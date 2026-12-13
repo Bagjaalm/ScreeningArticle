@@ -5,7 +5,9 @@ import { Popover } from "@/components/popover";
 import { useReview } from "@/components/review-context";
 import { DecisionBadge } from "@/components/screening";
 import { Badge, Button, Input, Select, clsx, toast } from "@/components/ui";
-import { articleRow, download, toBibTeX, toCSV, toRIS } from "@/lib/export";
+import { fetchRaw } from "@/lib/actions";
+import { articleRow, download, toBibTeX, toCSV } from "@/lib/export";
+import { toRIS, toScopusCSV, toWoS } from "@/lib/export-biblio";
 import { indexDecisions, statusOf } from "@/lib/status";
 import { sb } from "@/lib/supabase";
 import type { Article } from "@/lib/types";
@@ -15,6 +17,7 @@ export default function Records() {
   const [q, setQ] = useState("");
   const [show, setShow] = useState<"active" | "deleted">("active");
   const [status, setStatus] = useState("");
+  const [ftStatus, setFtStatus] = useState("");
   const [batch, setBatch] = useState("");
   const [limit, setLimit] = useState(300);
   const ta = useMemo(() => indexDecisions(decisions, finals, "title_abstract"), [decisions, finals]);
@@ -27,11 +30,12 @@ export default function Records() {
       if (ql && !`${a.title} ${a.authors.join(" ")} ${a.journal} ${a.doi} ${a.seq}`.toLowerCase().includes(ql)) return false;
       if (batch && a.batch_id !== batch) return false;
       if (status && statusOf(ta, a.id, me.id).status !== status) return false;
+      if (ftStatus && statusOf(ft, a.id, me.id).status !== ftStatus) return false;
       return true;
     });
-  }, [articles, deleted, show, q, batch, status, ta, me.id]);
+  }, [articles, deleted, show, q, batch, status, ftStatus, ta, ft, me.id]);
 
-  function exportAs(kind: "csv" | "ris" | "bib") {
+  async function exportAs(kind: "csv" | "ris" | "bib" | "wos" | "scopus") {
     const name = (review?.title ?? "review").replace(/[^\w]+/g, "_").slice(0, 40);
     if (kind === "csv") {
       const rows = list.map((a: Article) => {
@@ -45,8 +49,15 @@ export default function Records() {
         });
       });
       download(`${name}.csv`, toCSV(rows), "text/csv;charset=utf-8");
-    } else if (kind === "ris") download(`${name}.ris`, toRIS(list));
-    else download(`${name}.bib`, toBibTeX(list));
+    } else if (kind === "bib") download(`${name}.bib`, toBibTeX(list));
+    else {
+      // RIS, WoS and Scopus hand back the original imported fields (cited references etc.) where Saring has them
+      const raw = await fetchRaw(list.map((a) => a.id));
+      const refs = list.map((a) => ({ ...a, raw: raw.get(a.id) ?? null }));
+      if (kind === "ris") download(`${name}.ris`, toRIS(refs));
+      else if (kind === "wos") download(`${name}_wos.txt`, toWoS(refs));
+      else download(`${name}_scopus.csv`, toScopusCSV(refs), "text/csv;charset=utf-8");
+    }
   }
 
   return (
@@ -67,13 +78,23 @@ export default function Records() {
           </div>
           <Select value={status} onChange={setStatus} placeholder="Any screening status" className="py-1.5"
             options={[["include", "Included"], ["maybe", "Maybe"], ["exclude", "Excluded"], ["conflict", "Conflict"], ["undecided", "Undecided"]].map(([value, label]) => ({ value, label }))} />
+          <Select value={ftStatus} onChange={setFtStatus} placeholder="Any full-text status" className="py-1.5"
+            options={[["include", "Full text: included"], ["maybe", "Full text: maybe"], ["exclude", "Full text: excluded"], ["conflict", "Full text: conflict"], ["undecided", "Full text: undecided"]].map(([value, label]) => ({ value, label }))} />
           <Select value={batch} onChange={setBatch} placeholder="All imports" className="py-1.5" options={batches.map((b) => ({ value: b.id, label: b.filename }))} />
           <Popover align="right" trigger={(o, t) => <Button onClick={t}><Download size={14} /> Export</Button>}>
             {(close) => (
               <div className="flex flex-col text-left">
                 <p className="px-2 pb-1 text-xs text-stone-500">Exports the {list.length} rows shown</p>
+                {!status && !ftStatus && <p className="max-w-64 px-2 pb-1 text-xs text-amber-700">Tip: pick “Included” in the screening filters first to export only the articles you kept.</p>}
                 {([["csv", "CSV (with decisions)"], ["ris", "RIS (EndNote, Zotero, Mendeley)"], ["bib", "BibTeX"]] as const).map(([k, l]) => (
                   <button key={k} className="rounded px-2 py-1.5 text-left hover:bg-stone-50" onClick={() => { exportAs(k); close(); }}>{l}</button>
+                ))}
+                <p className="mt-1 border-t border-stone-100 px-2 pb-1 pt-2 text-xs font-semibold text-stone-600">For VOSviewer / bibliometrics</p>
+                {([["wos", "Web of Science (.txt)", "Best for WoS imports: keeps cited references"], ["scopus", "Scopus (.csv)", "Best for Scopus imports: keeps references"], ["ris", "RIS", "Co-authorship and keyword maps only"]] as const).map(([k, l, d]) => (
+                  <button key={`v-${k}`} className="rounded px-2 py-1.5 text-left hover:bg-stone-50" onClick={() => {
+                    exportAs(k).catch((e) => toast(e instanceof Error ? e.message : String(e), "error"));
+                    close();
+                  }}>{l}<span className="block text-xs text-stone-400">{d}</span></button>
                 ))}
               </div>
             )}

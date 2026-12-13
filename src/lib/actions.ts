@@ -1,7 +1,7 @@
 "use client";
 import { findDuplicates } from "./dedupe";
 import type { ParsedFile } from "./import";
-import { FORMAT_LABELS } from "./import/types";
+import { FORMAT_LABELS, type RawRecord } from "./import/types";
 import { fetchAll, inChunks, sb } from "./supabase";
 import type { Article, Decision, DupPair, Role, Stage } from "./types";
 
@@ -43,6 +43,19 @@ export async function pdfUrl(path: string) {
   return r.data.signedUrl;
 }
 
+let rawSupported = true;
+
+/** Original imported fields (for bibliometric exports), keyed by article id. Empty when the column is missing. */
+export async function fetchRaw(ids: string[]): Promise<Map<string, RawRecord>> {
+  const out = new Map<string, RawRecord>();
+  await inChunks(ids, 200, async (chunk) => {
+    const r = await sb().from("articles").select("id,raw").in("id", chunk);
+    if (r.error) return;
+    for (const row of r.data as { id: string; raw: RawRecord | null }[]) if (row.raw) out.set(row.id, row.raw);
+  });
+  return out;
+}
+
 /** Save parsed files as import batches + articles. PDFs are attached as the article's full text. */
 export async function importFiles(
   reviewId: string,
@@ -70,7 +83,14 @@ export async function importFiles(
     ) as { id: string };
     await inChunks(pf.refs, 400, async (chunk) => {
       const rows = chunk.map((r) => ({ ...r, review_id: reviewId, batch_id: batch.id }));
-      const ins = check(await sb().from("articles").insert(rows).select("id")) as { id: string }[];
+      const withoutRaw = () => rows.map((r) => { const c = { ...r }; delete c.raw; return c; });
+      let res = await sb().from("articles").insert(rawSupported ? rows : withoutRaw()).select("id");
+      if (res.error && rawSupported && /raw/.test(res.error.message)) {
+        // database without the raw_records migration: import without the original fields
+        rawSupported = false;
+        res = await sb().from("articles").insert(withoutRaw()).select("id");
+      }
+      const ins = check(res) as { id: string }[];
       inserted += ins.length;
       if (pf.format === "pdf" && ins[0]) {
         await uploadPdf(reviewId, ins[0].id, pf.file, pf.file.name, "upload");
