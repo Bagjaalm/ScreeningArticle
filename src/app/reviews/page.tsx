@@ -17,12 +17,15 @@ function ReviewList() {
   const router = useRouter();
   const [rows, setRows] = useState<Row[] | null>(null);
   const [open, setOpen] = useState(false);
+  const [error, setError] = useState("");
 
   const load = useCallback(async () => {
     const r = await sb()
       .from("reviews")
       .select("*, review_members(user_id, role), articles(count)")
       .order("updated_at", { ascending: false });
+    // never show a failed load as "No reviews yet": that looks like the data is gone
+    setError(r.error ? r.error.message : "");
     setRows((r.data ?? []) as Row[]);
   }, []);
   useEffect(() => {
@@ -39,10 +42,17 @@ function ReviewList() {
             <FolderPlus size={16} /> New review
           </Button>
         </div>
-        {rows === null ? (
+        {error ? (
+          <div className="rounded-xl border border-red-200 bg-red-50 p-6 text-sm text-red-800">
+            <p className="font-semibold">Couldn&apos;t load your reviews. Your data has not been deleted.</p>
+            <p className="mt-1 font-mono text-xs">{error}</p>
+            <p className="mt-2">Signed in as {user?.email}. <button className="underline" onClick={load}>Try again</button></p>
+          </div>
+        ) : rows === null ? (
           <div className="flex justify-center py-20"><Spinner /></div>
         ) : rows.length === 0 ? (
           <div className="rounded-xl border border-stone-200 bg-white">
+            <p className="px-4 pt-4 text-center text-xs text-stone-500">Signed in as {user?.email}</p>
             <Empty title="No reviews yet" action={<Button variant="primary" onClick={() => setOpen(true)}>Create your first review</Button>}>
               A review holds your references, your team, and every screening decision.
             </Empty>
