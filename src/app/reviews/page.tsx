@@ -10,7 +10,7 @@ import { Badge, Button, Empty, Spinner } from "@/components/ui";
 import { sb } from "@/lib/supabase";
 import type { Review } from "@/lib/types";
 
-type Row = Review & { review_members: { user_id: string; role: string }[]; articles: { count: number }[] };
+type Row = Review & { review_members: { user_id: string; role: string }[] };
 
 function ReviewList() {
   const { user } = useAuth();
@@ -18,15 +18,22 @@ function ReviewList() {
   const [rows, setRows] = useState<Row[] | null>(null);
   const [open, setOpen] = useState(false);
   const [error, setError] = useState("");
+  const [counts, setCounts] = useState<Record<string, number>>({});
 
   const load = useCallback(async () => {
     const r = await sb()
       .from("reviews")
-      .select("*, review_members(user_id, role), articles(count)")
+      .select("*, review_members(user_id, role)")
       .order("updated_at", { ascending: false });
     // never show a failed load as "No reviews yet": that looks like the data is gone
     setError(r.error ? r.error.message : "");
-    setRows((r.data ?? []) as Row[]);
+    const list = (r.data ?? []) as Row[];
+    setRows(list);
+    // reference counts load separately, so a large review can never hide the list
+    for (const rv of list) {
+      sb().from("articles").select("id", { count: "exact", head: true }).eq("review_id", rv.id).is("dup_status", null)
+        .then(({ count }) => { if (count != null) setCounts((c) => ({ ...c, [rv.id]: count })); });
+    }
   }, []);
   useEffect(() => {
     load();
@@ -70,7 +77,7 @@ function ReviewList() {
                     </div>
                     <p className="mt-1 line-clamp-2 text-stone-500">{r.description || r.review_type}</p>
                     <div className="mt-3 flex gap-4 text-xs text-stone-500">
-                      <span>{r.articles[0]?.count ?? 0} references</span>
+                      <span>{counts[r.id] == null ? "…" : counts[r.id].toLocaleString()} references</span>
                       <span className="inline-flex items-center gap-1"><Users size={12} /> {r.review_members.length}</span>
                       <span>Updated {new Date(r.updated_at).toLocaleDateString()}</span>
                     </div>
