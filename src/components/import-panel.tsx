@@ -14,11 +14,14 @@ export function ImportPanel({
   onDone,
   onCancel,
   submitLabel = "Import",
+  onDecisionFile,
 }: {
   reviewId: string | null;
   onDone: (count: number) => void;
   onCancel?: () => void;
   submitLabel?: string;
+  /** offered for CSVs that already hold screening decisions: update the existing references instead */
+  onDecisionFile?: (file: File) => void;
 }) {
   const [files, setFiles] = useState<ParsedFile[]>([]);
   const [parsing, setParsing] = useState(0);
@@ -80,7 +83,7 @@ export function ImportPanel({
       {(files.length > 0 || parsing > 0) && (
         <ul className="divide-y divide-stone-100 rounded-xl border border-stone-200">
           {files.map((f, i) => (
-            <li key={i} className="flex items-center gap-3 px-3 py-2">
+            <li key={i} className="flex flex-wrap items-center gap-3 px-3 py-2">
               <FileText size={16} className="shrink-0 text-stone-400" />
               <div className="min-w-0 flex-1">
                 <p className="truncate font-medium">{f.file.name}</p>
@@ -92,6 +95,12 @@ export function ImportPanel({
               <button className="rounded p-1 text-stone-400 hover:bg-stone-100 hover:text-rose-600" onClick={() => setFiles(files.filter((_, j) => j !== i))} aria-label="Remove file">
                 <Trash2 size={15} />
               </button>
+              {onDecisionFile && f.hasDecisions && (
+                <div className="basis-full rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                  This file already has screening decisions. If these references are already in this review, update them instead of importing them again.
+                  <Button size="sm" variant="primary" className="ml-2 mt-1" onClick={() => onDecisionFile(f.file)}>Continue screening with these decisions</Button>
+                </div>
+              )}
             </li>
           ))}
           {parsing > 0 && (

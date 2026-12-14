@@ -229,3 +229,72 @@ export async function addScreeningTime(reviewId: string, seconds: number) {
   if (seconds < 3) return;
   await sb().rpc("add_screening_time", { rid: reviewId, secs: Math.round(seconds) });
 }
+
+/**
+ * Write a planned decision import: your decisions (with reasons), notes with the longer explanations,
+ * a label on rows decided by the extra (e.g. AI) column, and duplicates marked as deleted.
+ * Everything is sent in chunks so large reviews stay well inside Supabase's statement timeout.
+ */
+export async function applyDecisionPlan(
+  reviewId: string,
+  plan: import("./import/decisions").DecisionPlan,
+  opts: { label: string | null },
+  onProgress?: (done: number, total: number) => void,
+) {
+  const { data: u } = await sb().auth.getUser();
+  const uid = u.user!.id;
+  const total = plan.decisions.length + plan.duplicates.length;
+  let done = 0;
+  await inChunks(plan.decisions, 500, async (chunk) => {
+    check(
+      await sb()
+        .from("decisions")
+        .upsert(
+          chunk.map((d) => ({ review_id: reviewId, article_id: d.articleId, user_id: uid, stage: d.stage, decision: d.decision, reasons: d.reasons })),
+          { onConflict: "article_id,stage,user_id" },
+        ),
+    );
+    done += chunk.length;
+    onProgress?.(done, total);
+  });
+  const notes = plan.decisions.filter((d) => d.note);
+  await inChunks(notes, 500, async (chunk) => {
+    check(await sb().from("notes").insert(chunk.map((d) => ({ review_id: reviewId, article_id: d.articleId, stage: d.stage, body: d.note }))));
+  });
+  if (opts.label) {
+    const ids = [...new Set(plan.decisions.filter((d) => d.fromExtra).map((d) => d.articleId))];
+    await inChunks(ids, 500, async (chunk) => {
+      check(
+        await sb()
+          .from("article_labels")
+          .upsert(chunk.map((id) => ({ review_id: reviewId, article_id: id, label: opts.label, user_id: uid })), {
+            onConflict: "article_id,label,user_id",
+            ignoreDuplicates: true,
+          }),
+      );
+    });
+  }
+  for (const dup of plan.duplicates) {
+    if (dup.keepId) {
+      // record the pair so the Duplicates page shows what was merged (and it can be undone there)
+      check(
+        await sb()
+          .from("duplicate_pairs")
+          .upsert({ review_id: reviewId, a_id: dup.keepId, b_id: dup.dropId, score: 1 }, { onConflict: "a_id,b_id", ignoreDuplicates: true }),
+      );
+      const pair = check(
+        await sb()
+          .from("duplicate_pairs")
+          .select("*")
+          .or(`and(a_id.eq.${dup.keepId},b_id.eq.${dup.dropId}),and(a_id.eq.${dup.dropId},b_id.eq.${dup.keepId})`)
+          .limit(1)
+          .single(),
+      ) as DupPair;
+      await resolvePair(pair, dup.keepId);
+    } else {
+      check(await sb().from("articles").update({ dup_status: "deleted" }).eq("id", dup.dropId));
+    }
+    done++;
+    onProgress?.(done, total);
+  }
+}
