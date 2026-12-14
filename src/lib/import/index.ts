@@ -1,5 +1,6 @@
 import { parseBibTeX } from "./bibtex";
 import { parseCSV } from "./csv";
+import { looksLikeDecisionCSV } from "./decisions";
 import { parseCIW, parseENW, parseNBIB, parseRIS } from "./tagged";
 import type { ImportFormat, ParsedRef } from "./types";
 import { parseEndNoteXML, parsePubMedXML } from "./xml";
@@ -50,6 +51,8 @@ export interface ParsedFile {
   format: ImportFormat | null;
   refs: ParsedRef[];
   error?: string;
+  /** a CSV that already holds screening decisions (e.g. a Saring export screened elsewhere) */
+  hasDecisions?: boolean;
 }
 
 export async function parseFile(file: File): Promise<ParsedFile> {
@@ -62,7 +65,8 @@ export async function parseFile(file: File): Promise<ParsedFile> {
     const format = detectFormat(file.name, text.slice(0, 5000));
     if (!format) return { file, format, refs: [], error: "Unrecognised file format" };
     const refs = parseText(format, text);
-    return { file, format, refs, error: refs.length ? undefined : "No records found in this file" };
+    const hasDecisions = format === "csv" && looksLikeDecisionCSV(text);
+    return { file, format, refs, hasDecisions, error: refs.length ? undefined : "No records found in this file" };
   } catch (e) {
     return { file, format: null, refs: [], error: e instanceof Error ? e.message : String(e) };
   }

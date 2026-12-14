@@ -1,6 +1,7 @@
 "use client";
-import { Download, Search, Undo2 } from "lucide-react";
+import { Download, FileCheck2, Search, Undo2 } from "lucide-react";
 import { useMemo, useState } from "react";
+import { DecisionImportDialog } from "@/components/decision-import";
 import { Popover } from "@/components/popover";
 import { useReview } from "@/components/review-context";
 import { DecisionBadge } from "@/components/screening";
@@ -20,6 +21,7 @@ export default function Records() {
   const [ftStatus, setFtStatus] = useState("");
   const [batch, setBatch] = useState("");
   const [limit, setLimit] = useState(300);
+  const [importDecisions, setImportDecisions] = useState(false);
   const ta = useMemo(() => indexDecisions(decisions, finals, "title_abstract"), [decisions, finals]);
   const ft = useMemo(() => indexDecisions(decisions, finals, "full_text"), [decisions, finals]);
   const batchName = (id: string | null) => batches.find((b) => b.id === id);
@@ -81,6 +83,7 @@ export default function Records() {
           <Select value={ftStatus} onChange={setFtStatus} placeholder="Any full-text status" className="py-1.5"
             options={[["include", "Full text: included"], ["maybe", "Full text: maybe"], ["exclude", "Full text: excluded"], ["conflict", "Full text: conflict"], ["undecided", "Full text: undecided"]].map(([value, label]) => ({ value, label }))} />
           <Select value={batch} onChange={setBatch} placeholder="All imports" className="py-1.5" options={batches.map((b) => ({ value: b.id, label: b.filename }))} />
+          {canEdit && <Button onClick={() => setImportDecisions(true)} title="Upload a CSV with decisions made outside Saring"><FileCheck2 size={14} /> Import decisions</Button>}
           <Popover align="right" trigger={(o, t) => <Button onClick={t}><Download size={14} /> Export</Button>}>
             {(close) => (
               <div className="flex flex-col text-left">
@@ -141,6 +144,7 @@ export default function Records() {
           </tbody>
         </table>
       </div>
+      <DecisionImportDialog open={importDecisions} onClose={() => setImportDecisions(false)} />
     </div>
   );
 }

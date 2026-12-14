@@ -3,6 +3,7 @@ import { Pencil, Trash2, UserPlus, Upload } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { DOMAINS, REVIEW_TYPES } from "@/components/create-review";
+import { DecisionImportDialog } from "@/components/decision-import";
 import { ImportPanel } from "@/components/import-panel";
 import { InviteForm } from "@/components/invite-form";
 import { useReview } from "@/components/review-context";
@@ -38,6 +39,7 @@ export default function Overview() {
   const rv = useReview();
   const { review, articles, deleted, pairs, members, invites, batches, decisions, finals, me, canEdit, isOwner, reviewId, reload } = rv;
   const [importOpen, setImportOpen] = useState(false);
+  const [decisionFile, setDecisionFile] = useState<File | null>(null);
   const [inviteOpen, setInviteOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [detecting, setDetecting] = useState(false);
@@ -269,8 +271,10 @@ export default function Overview() {
       </div>
 
       <Modal open={importOpen} onClose={() => setImportOpen(false)} title="Add references" wide>
-        <ImportPanel reviewId={reviewId} onCancel={() => setImportOpen(false)} onDone={() => { setImportOpen(false); reload(); }} />
+        <ImportPanel reviewId={reviewId} onCancel={() => setImportOpen(false)} onDone={() => { setImportOpen(false); reload(); }}
+          onDecisionFile={(f) => { setImportOpen(false); setDecisionFile(f); }} />
       </Modal>
+      <DecisionImportDialog open={!!decisionFile} initialFile={decisionFile} onClose={() => setDecisionFile(null)} />
       <Modal open={inviteOpen} onClose={() => setInviteOpen(false)} title="Invite members">
         <InviteForm reviewId={reviewId} onDone={() => { setInviteOpen(false); reload(["members"]); }} />
       </Modal>
